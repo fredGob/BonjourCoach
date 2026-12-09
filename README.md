@@ -78,8 +78,8 @@ Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `i
 ## v0.13 : terrain horizontal avec pions
 
 `js/ui/terrain-match.js` : terrain horizontal aux vraies proportions (105 × 68, tracé à l'échelle) sur toute la largeur de l'écran,
-nous à gauche attaquant vers la droite ; les 22 joueurs en pions numérotés (gardiens en jaune). Dessous, le fil du match
-(dernière action en haut).
+nous à gauche attaquant vers la droite ; les 22 joueurs en pions numérotés (gardiens en jaune). Mise en page d'un combat : fiche adverse en haut
+à gauche, terrain au milieu (à la place des écussons), notre fiche en bas à droite, texte sur une ligne.
 Chaque attaque a sa petite animation (`SCENES`, une par attaque : passes, appels, ballon long aérien, pressing…) ;
 raté = interception par le défenseur le plus proche, dégâts = frappe repoussée par le gardien, KO = but (filet qui se gonfle,
 « BUT ! », célébration au poteau de corner). Bandeau du haut : écusson, style, PV, souffle et crans des deux équipes ;
