@@ -3,19 +3,20 @@
 import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
-import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, NB_SEANCES, RECUP_JOUR, COUT_MATCH } from './saison.js';
+import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
 import { creerMatch, simulerMatch, noter, jouerTranche } from './match.js';
 
 export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed);
   const S = creerSaison(clubId, rng);
   const me = S.clubs.findIndex(c => c.id === clubId), club = S.clubs[me];
+  const onze = onzeAuto(club.joueurs, club.formation);
   return {
     v: 1, slot, seed, debut: Date.now(), temps: 0, clubId, me,
     semaine: 0, jour: 0, x: 7, y: 22, dir: 'up',
     S, moi: {
       formation: club.formation, style: club.style, curseurs: { ...STYLES[club.style].ideal },
-      onze: onzeAuto(club.joueurs, club.formation), seances: 0, seanceJour: false, bureauJour: false, faveur: -1,
+      onze, banc: bancAuto(club.joueurs, onze), seances: 0, seanceJour: false, bureauJour: false, faveur: -1,
     },
     scout: {}, flags: {}, fini: false, histo: [], tel: { fils: {}, groupe: -1 },
   };
@@ -94,13 +95,12 @@ export function side(G, i, tactique = null) {
   if (i === G.me) {
     const t = tactique || G.moi;
     const onze = t.onze.map(o => ({ ...o }));
-    const pris = new Set(onze.map(o => o.id));
     return { club, onze, style: t.style, curseurs: { ...t.curseurs }, formation: t.formation, maitrise: club.maitrise, je: club.je,
-      banc: club.joueurs.filter(j => !pris.has(j.id)).map(j => j.id), fatigue: sc.fatigue || 1, ia: false };
+      banc: bancAuto(club.joueurs, onze, t.banc || []), fatigue: sc.fatigue || 1, ia: false };
   }
-  const onze = onzeIA(club), pris = new Set(onze.map(o => o.id));
+  const onze = onzeIA(club);
   return { club, onze, style: club.style, curseurs: { ...club.curseurs }, formation: club.formation, maitrise: club.maitrise, je: club.je,
-    banc: club.joueurs.filter(j => !pris.has(j.id)).map(j => j.id), ia: true, adapte: club.adapte };
+    banc: bancAuto(club.joueurs, onze), ia: true, adapte: club.adapte };
 }
 
 export function preparerMatch(G, rng) {
@@ -126,6 +126,7 @@ export function cloturerSemaine(G, M, k, notes, rng) {
   const club = monClub(G), moi = M.sides[k];
   const ont = new Set(Object.keys(M.stats).filter(id => club.joueurs.some(j => j.id === id)));
   const diff = M.score[k] - M.score[1 - k];
+  const convoques = new Set([...G.moi.onze.map(o => o.id), ...bancAuto(club.joueurs, G.moi.onze, G.moi.banc || [])]);
   for (const j of club.joueurs) {
     if (ont.has(j.id)) {
       j.matchs++; j.sansJouer = 0;
@@ -138,7 +139,8 @@ export function cloturerSemaine(G, M, k, notes, rng) {
     } else {
       if (j.promesse === G.semaine) j.moral = Math.max(0, j.moral - 2); // promesse non tenue
       j.sansJouer++;
-      if (j.sansJouer % 2 === 0) j.moral = Math.max(0, j.moral - 1);
+      if (!convoques.has(j.id)) { j.nonConvoque = G.semaine; j.moral = Math.max(0, j.moral - 1); } // pas dans le groupe : déçu
+      else if (j.sansJouer % 2 === 0) j.moral = Math.max(0, j.moral - 1); // sur le banc sans entrer
       j.forme = Math.min(100, j.forme + RECUP_JOUR);
     }
   }
@@ -170,4 +172,4 @@ export function verdict(G) {
   if (sc.echec?.type === 'place' && r > sc.echec.max) return { fin: true, gagne: false, raison: 'disparition', rang: r };
   return { fin: true, gagne: sc.echec?.type === 'place' ? true : false, raison: 'fin', rang: r };
 }
-export { classement, rang, NB_SEANCES, FORMATIONS, jouerTranche, noter };
+export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, jouerTranche, noter, bancAuto };

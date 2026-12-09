@@ -7,8 +7,12 @@ export const PLAFOND_PROGRES = 3;     // points de niveau gagnés au maximum sur
 export const XP_NIVEAU = 100;         // expérience pour un point de niveau
 export const RECUP_JOUR = 9;          // forme regagnée par jour
 export const COUT_MATCH = 27;         // forme perdue par un titulaire
+export const NB_REMPLACANTS = 5;      // remplaçants sur la feuille de match (les autres ne sont pas convoqués)
 
-const POSTES = ['GB', 'GB', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT', 'ATT'];
+// 20 joueurs par club : 11 titulaires + 5 remplaçants sur la feuille, 4 non convoqués chaque dimanche
+const POSTES = ['GB', 'GB', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT', 'ATT', 'ATT'];
+const NUMS = [1, 16, 2, 3, 4, 5, 13, 14, 17, 6, 8, 10, 7, 15, 18, 19, 9, 11, 12, 20];
+const TITULAIRES = [0, 2, 3, 4, 5, 9, 10, 11, 12, 16, 17];
 
 export function creerEffectif(club, rng, uid) {
   const vus = new Set();
@@ -17,10 +21,10 @@ export function creerEffectif(club, rng, uid) {
     do { prenom = rng.pick(PRENOMS); nom = rng.pick(NOMS); } while (vus.has(prenom + nom));
     vus.add(prenom + nom);
     // 11 titulaires autour du niveau du club, remplaçants un peu en dessous
-    const titulaire = [0, 2, 3, 4, 5, 8, 9, 10, 11, 13, 14].includes(i);
+    const titulaire = TITULAIRES.includes(i);
     const niveau = Math.round(club.niveau + (titulaire ? 2 : -4) + (rng.next() + rng.next() - 1) * 7);
     return {
-      id: `${club.id}-${uid++}`, prenom, nom, poste, num: [1, 16, 2, 3, 4, 5, 13, 14, 6, 8, 10, 7, 15, 9, 11, 12][i],
+      id: `${club.id}-${uid++}`, prenom, nom, poste, num: NUMS[i],
       niveau, niveau0: niveau, xp: 0, forme: 100, moral: 2 + (rng.chance(0.3) ? 1 : 0),
       matchs: 0, buts: 0, passes: 0, notes: [], sansJouer: 0, parle: -1,
     };
@@ -86,3 +90,13 @@ export function gagnerMaitrise(m, gain) { return Math.min(100, m + gain * (1 - m
 
 // clubs gérés par l'ordinateur : forme stable, onze automatique
 export function onzeIA(club) { return onzeAuto(club.joueurs, club.formation); }
+// remplaçants : on garde ceux déjà choisis (hors onze), puis on complète par les meilleurs, avec un gardien si possible
+export function bancAuto(joueurs, onze, garde = []) {
+  const pris = new Set(onze.map(o => o.id)), banc = garde.filter(id => !pris.has(id) && joueurs.some(j => j.id === id)).slice(0, NB_REMPLACANTS);
+  const val = j => j.niveau * (0.85 + 0.15 * j.forme / 100) - (j.blesse ? 999 : 0);
+  const libres = joueurs.filter(j => !pris.has(j.id) && !banc.includes(j.id)).sort((a, b) => val(b) - val(a));
+  const gbBanc = banc.some(id => joueurs.find(j => j.id === id).poste === 'GB');
+  if (!gbBanc && banc.length < NB_REMPLACANTS) { const g = libres.find(j => j.poste === 'GB'); if (g) { banc.push(g.id); libres.splice(libres.indexOf(g), 1); } }
+  while (banc.length < NB_REMPLACANTS && libres.length) banc.push(libres.shift().id);
+  return banc;
+}

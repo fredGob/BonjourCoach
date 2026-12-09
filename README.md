@@ -9,7 +9,7 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 ## Contenu du jalon 1
 
 - 3 clubs et 3 scénarios au départ : FC Saint-Aubin (le club en sursis, top 4 sinon disparition), Olympique Montclar (le président mégalo, top 2 à la 11e journée sinon renvoi), AS Les Tilleuls (l'équipe de copains, fatigue plus rapide).
-- Championnat de 12 clubs, 22 journées aller-retour, 16 joueurs par club (poste, niveau, forme, moral).
+- Championnat de 12 clubs, 22 journées aller-retour, 20 joueurs par club (16 de la v0.1 à la v0.2) (poste, niveau, forme, moral).
 - Le complexe vu de dessus : terrain d'entraînement (Momo, l'adjoint), vestiaire (joueurs), bureau du coach (tableau tactique, écran vidéo, bureau), bureau du président, tableau d'affichage, parking.
 - 5 styles en cycle, chacun bat les deux suivants : Possession → Bloc bas → Jeu direct → Contre-attaque → Pressing haut → Possession. Maîtrise par style, jeu d'équipe, 3 curseurs, 5 formations.
 - Semaine lundi-samedi : 3 séances maximum, 1 action de bureau par jour (scouting ou président), discussions libres. Fatigue : une séance coûte 10 (normale) ou 18 (intense) de forme, on en récupère 9 par jour.
@@ -23,6 +23,14 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 - La personne qui parle est mise en lumière dans le complexe : la caméra glisse vers elle, le reste s'assombrit, une flèche dorée la désigne.
 - Mini-jeux plus doux : les adversaires démarrent au ralenti et atteignent leur pleine vitesse vers 22 s (réglage `RAMPE` dans `js/ui/training.js`). Toro : pause d'1,5 s au départ et d'1 s après une perte, une passe touchée pendant le contrôle part dès que le ballon est contrôlé. Chasse au ballon : presseurs plus rapides et plus proches, paliers 2/4/7 (Bloc bas 2/5/8).
 - Téléphone (bouton en haut) : messagerie avec les joueurs, Momo, le président et le groupe de l'équipe. Les messages arrivent chaque matin selon l'état des joueurs (fatigue, inquiétude, retard, rumeur sur l'adversaire). Répondre ou écrire compte comme « parler » (une fois par semaine par joueur). Promettre une place de titulaire remonte le moral, mais coûte 2 crans s'il ne joue pas dimanche. Un message au groupe par semaine (jeu d'équipe +1 ou moral des joueurs en baisse).
+
+## Version 0.3 (retours de test)
+
+- Vestiaire : les joueurs sont placés face aux bancs, plus personne ne bloque le passage.
+- Murs sombres avec un contour épais, portes claires : on voit par où passer.
+- Plus de liseré coloré à gauche (styles de la tactique, classement) : pastille de couleur et ligne pointillée à la place.
+- Bouton « Finir la journée » en bas de l'écran ; Momo l'explique au début et après la première séance.
+- Effectif de 20 joueurs : 11 titulaires, 5 remplaçants (`NB_REMPLACANTS` dans `js/engine/saison.js`), 4 non convoqués. Un non-convoqué perd 1 cran de moral et peut écrire au coach le lundi.
 
 ## Organisation du code
 

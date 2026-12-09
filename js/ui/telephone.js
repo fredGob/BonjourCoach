@@ -10,6 +10,7 @@ import * as S from '../engine/semaine.js';
 
 export const SMS = {
   fatigue: ['Coach, je suis cuit 😮‍💨 Grosse journée au boulot, j\'ai plus de jambes.', 'J\'ai les cuisses en béton depuis la dernière séance…'],
+  nonConvoque: ['Coach, je comprends pas pourquoi je suis pas dans le groupe dimanche… 😔', 'Salut coach. Pas convoqué, encore. J\'ai fait quoi de mal ?', 'Franchement ça me saoule d\'être écarté. Je bosse pourtant.'],
   inquiet: ['Coach, je peux te poser une question ? Je joue dimanche ?', 'Franchement je sais pas trop où j\'en suis dans l\'équipe…'],
   retard: ['Coach je serai un peu en retard ce soir, le boulot 😩', 'Je finis tard ce soir, j\'arrive pour l\'échauffement promis 🙏', 'Ma fille est malade, je ferai au mieux pour venir.'],
   rumeur: s => `Mon beau-frère a vu leur dernier match : d'après lui ils jouent ${s}. À vérifier hein 😅`,
@@ -47,6 +48,11 @@ export function recevoir(G, rng) {
       const pres = fil(G, 'president', `${sc.president.nom} (président)`, 'staff'), d = h.score[0] - h.score[1];
       poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, coach.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, coach. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
     }
+  }
+  if (G.jour === 0) {
+    // les joueurs écartés dimanche viennent demander des comptes
+    const ecartes = club.joueurs.filter(j => j.nonConvoque === G.semaine - 1).sort((a, b) => a.moral - b.moral).slice(0, 2);
+    for (const j of ecartes) { const f = filJoueur(G, j); poster(G, f, 'eux', rng.pick(SMS.nonConvoque)); f.rep = 'nonConvoque'; }
   }
   if (G.jour === 5) {
     const gr = fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe');
@@ -93,7 +99,10 @@ function reponses(G, f) {
   if (!j) return [];
   const parle = () => S.parler(G, j);
   const base = [];
-  if (f.rep === 'inquiet') {
+  if (f.rep === 'nonConvoque') {
+    base.push({ t: 'Continue à bosser, ta chance va venir. Je compte sur toi.', effet: () => (parle() ? 'Ok coach. Je vais te montrer 💪' : 'Ok…') });
+    base.push({ t: 'C\'est un choix sportif. Montre-moi plus aux entraînements.', effet: () => { j.parle = G.semaine; return 'Reçu.'; } });
+  } else if (f.rep === 'inquiet') {
     base.push({ t: 'Oui, tu seras titulaire dimanche.', effet: () => { const ok = S.promettre(G, j); return ok ? 'Merci coach !! Je vais tout donner 🙏' : 'Merci coach.'; }, note: 'Promesse : s\'il ne joue pas dimanche, son moral chutera.' });
     base.push({ t: 'Ça dépendra des entraînements. Montre-moi.', effet: () => { parle(); return 'Ok coach, je vais bosser 💪'; } });
   } else if (f.rep === 'fatigue') {

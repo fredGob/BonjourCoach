@@ -14,7 +14,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -32,7 +32,8 @@ function pnj() {
     add(js.slice().sort((a, b) => b.niveau - a.niveau)[0]);
     const r = makeRng(G.seed + G.semaine * 7 + G.jour);
     while (pick.length < 4) add(r.pick(js));
-    const places = [[1, 13, 'right'], [4, 13, 'down'], [5, 15, 'left'], [1, 17, 'up']];
+    // rangée du haut et du bas, face aux bancs : l'allée du milieu et le tour du vestiaire restent libres
+    const places = [[2, 13, 'down'], [4, 13, 'down'], [2, 17, 'up'], [4, 17, 'up']];
     const sc = SCENARIOS[G.clubId];
     pnjCache = [
       { id: 'adjoint', x: 4, y: 9, dir: 'down', look: ADJOINT.look },
@@ -108,6 +109,7 @@ async function seance() {
     (r.maitrise ? `Maîtrise ${STYLES[T.style].nom} <b>+${r.maitrise.toFixed(1)}</b> (${Math.round(club.maitrise[T.style])}/100). ` : '') + `Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
     ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
   ], ADJOINT.nom);
+  if (!G.flags.astuceJour) { G.flags.astuceJour = true; persist(); await say('Pour aujourd\'hui, c\'est bon. Quand tu veux passer à demain, touche « Finir la journée » en bas.', ADJOINT.nom); }
 }
 
 async function intendante() {
@@ -224,6 +226,7 @@ async function finSaison(v) {
 tap($('bEffectif'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranEffectif(); } });
 tap($('bTactique'), async () => { if (!C.busy && C.G) { sfx.menu(); await M.ecranTactique(); persist(); } });
 Tel.init({ persist });
+tap($('bJour'), async () => { if (C.busy || !C.G || C.G.fini) return; sfx.menu(); C.busy = true; try { await finJournee(); } finally { C.busy = false; } });
 tap($('bClassement'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranClassement(); } });
 document.addEventListener('pointerdown', () => unlockAudio(), { capture: true, once: true });
 
@@ -275,7 +278,8 @@ async function startGame(g, fresh = false) {
         'Sur le terrain, tu me trouves pour les séances : trois par semaine, pas plus.',
         'Dans ton bureau : le tableau tactique, et l\'écran pour visionner l\'adversaire. Pense à le faire, chaque style a ses faiblesses.',
         'Au vestiaire, parle aux gars. Et si tu n\'es pas au complexe, ils t\'écrivent : regarde ton téléphone, en haut de l\'écran.',
-        'Pour finir la journée, passe par ton bureau ou le portail du parking.',
+        'Important : une journée ne passe pas toute seule. Quand tu as fini ce que tu voulais faire, touche « Finir la journée » en bas de l\'écran. On passe alors au jour suivant.',
+        'Une séance par jour au maximum, et une action de bureau (vidéo ou président). Le dimanche, c\'est match !',
       ], ADJOINT.nom);
       const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb);
     } finally { C.busy = false; }

@@ -82,12 +82,13 @@ function drawTile(c, ch, x, y, s) {
     case 'T': herbe(c, x, y, s, '#3e5a34'); c.fillStyle = '#3a2c22'; c.fillRect(s * 0.42, s * 0.58, s * 0.16, s * 0.36);
       c.fillStyle = '#25432a'; c.beginPath(); c.arc(s * 0.5, s * 0.42, s * 0.44, 0, 7); c.fill();
       c.fillStyle = '#2f5634'; c.beginPath(); c.arc(s * 0.4, s * 0.34, s * 0.24, 0, 7); c.fill(); break;
-    case 'W': c.fillStyle = '#9a8e7c'; c.fillRect(0, 0, s, s); c.fillStyle = '#b8ab96'; c.fillRect(0, 0, s, s * 0.22);
-      c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = s * 0.03; for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(0, s * (0.22 + i * 0.26)); c.lineTo(s, s * (0.22 + i * 0.26)); c.stroke(); } break;
+    case 'W': // mur vu de dessus : sombre, bien distinct des sols clairs
+      c.fillStyle = '#3d3630'; c.fillRect(0, 0, s, s); c.fillStyle = '#4c443c'; c.fillRect(s * 0.08, s * 0.08, s * 0.84, s * 0.84);
+      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = s * 0.03; for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(s * 0.08, s * i / 3); c.lineTo(s * 0.92, s * i / 3); c.stroke(); } break;
     case 'v': sol(c, s, '#c8ccc8', '#b4bab6'); break;
     case 'f': sol(c, s, '#a29a8a', '#968e7e', 1); c.fillStyle = 'rgba(0,0,0,.06)'; c.fillRect(0, s * 0.48, s, s * 0.04); break;
     case 'o': parquet(c, x, y, s); break;
-    case 'D': sol(c, s, '#6a4e34', '#6a4e34', 1); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, 0, s, s * 0.1); break;
+    case 'D': sol(c, s, '#b08a5a', '#b08a5a', 1); c.fillStyle = 'rgba(60,40,20,.35)'; for (let i = 1; i < 4; i++) c.fillRect(0, s * i / 4, s, s * 0.03); break;
     case 'K': sol(c, s, '#c8ccc8', '#b4bab6'); c.fillStyle = '#3a5a7a'; c.fillRect(s * 0.05, 0, s * 0.9, s * 0.7); c.strokeStyle = '#1a2a3a'; c.lineWidth = s * 0.04; c.strokeRect(s * 0.05, 0, s * 0.9, s * 0.7);
       c.fillStyle = '#c8c8c8'; c.fillRect(s * 0.7, s * 0.3, s * 0.08, s * 0.12); for (let i = 0; i < 3; i++) c.fillRect(s * 0.2, s * (0.1 + i * 0.06), s * 0.3, s * 0.02); break;
     case 'B': sol(c, s, '#c8ccc8', '#b4bab6'); c.fillStyle = '#8a6a44'; c.fillRect(0, s * 0.3, s, s * 0.4); c.strokeStyle = '#4a3420'; c.lineWidth = s * 0.04; c.strokeRect(0, s * 0.3, s, s * 0.4);
@@ -121,6 +122,17 @@ function buildTiles() {
   for (let y = 0; y < H; y++) for (let x = 0; x < Wd; x++) {
     const t = document.createElement('canvas'); t.width = t.height = Math.ceil(s);
     drawTile(t.getContext('2d'), CARTE[y][x], x, y, Math.ceil(s)); x2.drawImage(t, Math.round(x * s), Math.round(y * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
+  }
+  // contour des murs : un trait épais là où un mur touche un sol, pour bien voir par où passer
+  const mur = (x, y) => { const t = tileAt(x, y); return t === 'W' || t === 'L'; };
+  x2.fillStyle = '#16120f'; const e = Math.max(2, s * 0.09);
+  for (let y = 0; y < H; y++) for (let x = 0; x < Wd; x++) {
+    if (!mur(x, y)) continue;
+    const X = x * s, Y = y * s;
+    if (y > 0 && !mur(x, y - 1)) x2.fillRect(X, Y, s, e);
+    if (y < H - 1 && !mur(x, y + 1)) { x2.fillRect(X, Y + s - e, s, e); x2.fillStyle = 'rgba(0,0,0,.28)'; x2.fillRect(X, Y + s, s, s * 0.14); x2.fillStyle = '#16120f'; }
+    if (x > 0 && !mur(x - 1, y)) x2.fillRect(X, Y, e, s);
+    if (x < Wd - 1 && !mur(x + 1, y)) x2.fillRect(X + s - e, Y, e, s);
   }
   // lignes du terrain d'entraînement
   x2.strokeStyle = 'rgba(255,255,255,.75)'; x2.lineWidth = Math.max(2, s * 0.06);

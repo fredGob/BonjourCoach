@@ -33,6 +33,6 @@ const pct = n => Math.round(100 * places.filter(p => p <= n).length / places.len
 console.log(`${club} / ${strat} / ${et}★ : place moyenne ${moy.toFixed(1)}, titre ${pct(1)}, top 2 ${pct(2)}, top 4 ${pct(4)}`);
 if (process.env.DBG) {
   const G = W.nouvellePartie(1, club, 5); for (let d = 0; d < 6; d++) { if (d % 2) W.faireSeance(G, 'equipe', 2, false); W.finJournee(G); }
-  const me = W.monClub(G); console.log('forme moy', me.joueurs.reduce((s, j) => s + j.forme, 0) / 16, 'je', me.je);
-  console.log(G.S.clubs.map(c => c.court + ':' + Math.round(c.joueurs.reduce((s, j) => s + j.niveau, 0) / 16)).join(' '));
+  const me = W.monClub(G); console.log('forme moy', me.joueurs.reduce((s, j) => s + j.forme, 0) / me.joueurs.length, 'je', me.je);
+  console.log(G.S.clubs.map(c => c.court + ':' + Math.round(c.joueurs.reduce((s, j) => s + j.niveau, 0) / c.joueurs.length)).join(' '));
 }
