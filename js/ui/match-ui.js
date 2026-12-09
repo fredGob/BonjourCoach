@@ -65,23 +65,21 @@ async function combat(G, M, k, connu) {
   $('match').classList.add('on');
   const T = creerTerrain($('mterrain'), M, k); T.demarrer(); window.__terrain = T;
   const onResize = () => T.redim(); addEventListener('resize', onResize);
-  // bandeau d'une équipe : nom, style, jauge de PV, souffle, crans
-  const vu = [...M.pv], sv = [...M.score];   // PV et score affichés (mis à jour au fil des animations)   // PV affichés : ils descendent coup par coup pendant le tour
-  const equipe = kk => {
+  const vu = [...M.pv], sv = [...M.score];   // PV et score affichés : ils suivent les animations
+  // fiche d'une équipe, comme dans un combat : nom, style, PV, souffle, crans
+  const carte = kk => {
     const s = M.sides[kk], cr = M.crans[kk], pv = vu[kk], styleVu = kk === k || connu, so = Math.round(souffle(M, kk));
-    const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st].slice(0, 3)}${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
-    return `<div class="beq${kk === k ? '' : ' eux'}"><div class="bnom">${ecusson(s.club, 20)}<b>${esc(s.club.court)}</b>${styleVu ? `<span class="chip" style="background:${STYLES[s.style].couleur}">${STYLES[s.style].court}</span>` : '<span class="chip" style="background:#555">?</span>'}</div>
-      <div class="bpv"><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
-      <div class="bpv bso"><div class="bj fin"><div style="width:${so}%;background:#6a9ac8"></div></div><small>${so}</small></div>
-      <div class="bcrans">${crans || '&nbsp;'}</div></div>`;
+    const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st]} ${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
+    return `<div class="bnom"><b>${esc(s.club.nom)}</b>${styleVu ? chipStyle(s.style) : '<span class="chip" style="background:#555">?</span>'}</div>
+      <div class="bpv"><span>PV</span><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
+      <div class="bpv bso"><span>Souffle</span><div class="bj"><div style="width:${so}%;background:#6a9ac8"></div></div><b>${so}</b></div>
+      <div class="bcrans">${crans || '&nbsp;'}</div>`;
   };
   const maj = () => {
-    $('mscore').innerHTML = `${equipe(k)}<div class="bsc"><b>${sv[k]} - ${sv[1 - k]}</b><small>${M.fini ? 'Fin' : `${M.mitemps === 1 ? '1re' : '2e'} m-t · tour ${Math.min(TOURS, M.t + 1)}/${TOURS}`}<br>${minute(M)}'</small></div>${equipe(1 - k)}`;
+    $('cNous').innerHTML = carte(k); $('cEux').innerHTML = carte(1 - k);
+    $('mscore').innerHTML = `<span>${esc(moi.club.court)}</span><b>${sv[k]} - ${sv[1 - k]}</b><span>${esc(lui.club.court)}</span><small>${M.fini ? 'Fin du match' : `${M.mitemps === 1 ? '1re' : '2e'} mi-temps · tour ${Math.min(TOURS, M.t + 1)}/${TOURS} · ${minute(M)}'`}</small>`;
   };
-  // fil du match : la dernière ligne en haut, les précédentes en dessous, plus pâles
-  const fil = [];
-  const ecrire = t => { fil.unshift(t); fil.length = Math.min(fil.length, 14); $('mlog').innerHTML = fil.map((x, i) => `<div class="${i ? 'vieux' : ''}">${x}</div>`).join(''); };
-  const dire = async (t, ms = 900) => { ecrire(t); await pause(ms); };
+  const dire = async (t, ms = 900) => { $('mlog').innerHTML = t; await pause(ms); };
   tap($('mlog'), () => { rapide.on = true; T.vitesse = 3; });
   maj();
   foot.sifflet();
@@ -108,7 +106,7 @@ async function combat(G, M, k, connu) {
       const nous = e.k === k, nom = esc(M.sides[e.k].club.court);
       if (e.type === 'premier') await dire(`${nom} est ${nous ? 'plus rapide : vous jouez' : 'plus rapide : ils jouent'} en premier.`, 700);
       else if (e.type === 'attaque') {
-        ecrire(`<span class="${nous ? 'good' : 'bad'}">${minute(M)}' ${nom}</span> · <b>${esc(e.nom)}</b> !`);
+        $('mlog').innerHTML = `${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`;
         const ko = evs.slice(i + 1).some(x => x.type === 'but' && x.k === e.k) && !evs.slice(i + 1).some(x => x.type === 'attaque' && x.k === e.k);
         await T.attaque(e, ko);
         if (e.rate) { foot.rate(); await dire('C\'est raté ! Ballon perdu.', 650); continue; }

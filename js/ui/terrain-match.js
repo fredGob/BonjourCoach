@@ -19,6 +19,8 @@ export function creerTerrain(cv, M, k) {
   const T = { M, k, ballon: { x: 34, y: 52.5, h: 0 }, joueurs: [[], []], bloc: [{ dy: 0, sx: 1 }, { dy: 0, sx: 1 }], texte: null, actif: null, filet: 0, vitesse: 1 };
   const coul = [M.sides[0].club, M.sides[1].club].map(c => ({ fond: c.c1, bord: c.c2 }));
   if (ecart(coul[0].fond, coul[1].fond) < 120) coul[1] = { fond: M.sides[1].club.c2, bord: M.sides[1].club.c1 };
+  // gardiens en jaune, sauf si l'équipe joue déjà dans une couleur proche (alors en turquoise)
+  for (const c of coul) c.gb = ecart(c.fond, '#d8b040') < 160 ? '#5ac8d8' : '#d8b040';
   let W = 0, H = 0, ox = 0, oy = 0, ech = 1;
 
   // ------------------------------------------------------------------ placement
@@ -86,7 +88,7 @@ export function creerTerrain(cv, M, k) {
     for (const kk of [1 - k, k]) for (const p of T.joueurs[kk]) {
       const x = SX(p.x, p.y), y = SY(p.x, p.y), c = coul[kk], gb = p.poste === 'GB';
       ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + r * 0.75, r * 0.95, r * 0.42, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = gb ? '#d8b040' : c.fond; ctx.strokeStyle = T.actif === p ? '#ffe680' : gb ? '#222' : c.bord;
+      ctx.fillStyle = gb ? c.gb : c.fond; ctx.strokeStyle = T.actif === p ? '#ffe680' : gb ? '#222' : c.bord;
       ctx.lineWidth = T.actif === p ? 3 : 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = gb ? '#222' : c.bord; ctx.fillText(p.num, x, y + 0.5);
     }
