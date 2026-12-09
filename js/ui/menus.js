@@ -120,7 +120,7 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
       }).join('')}<div class="stc" style="font-size:12px"><span class="muted">Chaque style bat les deux suivants :<br>POS → BLO → DIR → CON → PRE → POS</span></div></div>
       <div class="sect">Orientation</div>
       <div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div>
-      <p class="muted" style="font-size:13px;margin:6px 2px">Talent : ce que valent tes titulaires dans les attaques de ce style (★ : le style qui leur va le mieux). Offensif : Attaque +10 %, Défense −10 %. Défensif : l'inverse. La formation et le moral de l'équipe jouent aussi sur les stats.</p>`;
+      <p class="muted" style="font-size:13px;margin:6px 2px">Talent : ce que valent tes titulaires dans les attaques de ce style (★ : le style qui leur va le mieux). Offensif : Attaque +6 %, Défense −6 %. Défensif : l'inverse. La formation et le moral de l'équipe jouent aussi sur les stats.</p>`;
     }
     const bandeau = sel ? `<div class="tsel"><span><b>${esc(nomCourt(par[sel]))}</b> sélectionné : touche le joueur à échanger.</span><button class="btn small" id="tFiche">Fiche</button><button class="btn small" id="tAnn">Annuler</button></div>` : '';
     const p = openPanel(entete + corps + bandeau + (bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''), { keep: true, close: !bouton });

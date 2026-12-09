@@ -28,12 +28,13 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Ma
 const borne = v => Math.max(5, Math.min(99, Math.round(v)));
 
 // renvoie { vitesse, passe, … } (clés françaises)
-export function qualites(j, coef = 1) {
+// sansEcole : qualités « de base », pour les notes d'équipe (l'école ne compte que dans le talent des attaques)
+export function qualites(j, coef = 1, sansEcole = false) {
   const eff = j.niveau * (0.85 + 0.15 * (j.forme ?? 100) / 100), base = 70 + ECHELLE * (eff - 50) + 45 * (coef - 1), pr = PROFIL[j.poste] || {};
   const notes = {};
   for (const [cle, fichier] of QUALITES) {
     const perso = (hash(j.id + cle) - 0.5) * 10;      // ±5 : chaque joueur a ses points forts
-    let v = base + (pr[cle] || 0) + perso + (j.ecole && QUALITES_ECOLE[j.ecole]?.includes(cle) ? ECOLE : 0);
+    let v = base + (pr[cle] || 0) + perso + (!sansEcole && j.ecole && QUALITES_ECOLE[j.ecole]?.includes(cle) ? ECOLE : 0);
     if (j.poste !== 'GB' && GARDIEN_SEUL.includes(cle)) v = 20 + perso;
     notes[fichier] = borne(v);
   }

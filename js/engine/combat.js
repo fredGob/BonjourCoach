@@ -53,17 +53,17 @@ export const ATTAQUES = {
 };
 export const CRAN_MAX = 3;           // une statistique monte ou baisse de 3 crans au plus
 export const ORIENTATIONS = {
-  offensif: { nom: 'Offensif', att: 0.1, def: -0.1 },
+  offensif: { nom: 'Offensif', att: 0.06, def: -0.06 },
   equilibre: { nom: 'Équilibré', att: 0, def: 0 },
-  defensif: { nom: 'Défensif', att: -0.1, def: 0.1 },
+  defensif: { nom: 'Défensif', att: -0.06, def: 0.06 },
 };
 // formation : bonus / malus sur Attaque, Défense, Vitesse
 export const FORM_BONUS = {
   '4-4-2': { att: 0, def: 0, vit: 0 },
-  '4-3-3': { att: 0.06, def: -0.04, vit: 0.02 },
-  '4-5-1': { att: -0.05, def: 0.04, vit: 0 },
-  '3-5-2': { att: 0.04, def: -0.06, vit: 0.03 },
-  '5-3-2': { att: -0.06, def: 0.08, vit: -0.03 },
+  '4-3-3': { att: 0.04, def: -0.03, vit: 0.02 },
+  '4-5-1': { att: -0.03, def: 0.03, vit: 0 },
+  '3-5-2': { att: 0.03, def: -0.04, vit: 0.02 },
+  '5-3-2': { att: -0.04, def: 0.05, vit: -0.02 },
 };
 
 export function joueur(side, id) { return side.club.joueurs.find(j => j.id === id); }
@@ -72,7 +72,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // statistiques d'une équipe à partir de ses 11 titulaires ; détail des bonus pour l'affichage
 export function statsEquipe(side) {
-  const notes = side.onze.map(o => { const j = joueur(side, o.id); return { o, q: qualites(j), hp: j.poste === o.poste ? 1 : 0.85, j }; });
+  const notes = side.onze.map(o => { const j = joueur(side, o.id); return { o, q: qualites(j, 1, true), hp: j.poste === o.poste ? 1 : 0.85, j }; });
   const de = (postes, cles) => moy(notes.filter(n => postes.includes(n.o.poste)).map(n => n.hp * moy(cles.map(c => n.q[c]))));
   const base = {
     att: 0.6 * de(['ATT'], ['finition', 'appels', 'dribble']) + 0.4 * de(['MIL'], ['passe', 'vision', 'frappe_de_loin']),
@@ -173,8 +173,8 @@ const CRAN = +env.BC_CRAN || 0.15; // un cran = ±15 % sur la statistique (3 cra
 const cran = n => n >= 0 ? 1 + CRAN * n : 1 / (1 + CRAN * -n);
 export const statEffective = (M, k, s) => M.st[k][s] * cran(M.crans[k][s]);
 
-const EFF = +env.BC_EFF || 1.15;   // super efficace ×1,15 contre un style battu
-const EFF_PEU = +env.BC_EFFP || 0.87; // peu efficace : −13 % de dégâts
+const EFF = +env.BC_EFF || 1.2;    // super efficace ×1,2 contre un style battu
+const EFF_PEU = +env.BC_EFFP || 0.83; // peu efficace : −17 % de dégâts
 export function efficacite(styleAtt, styleDef) { const d = duel(styleAtt, styleDef); return d > 0 ? EFF : d < 0 ? EFF_PEU : 1; }
 export const attaquesDe = side => ATTAQUES[side.style];
 // dégâts moyens d'une attaque (sans hasard ni précision)
@@ -183,7 +183,7 @@ export function degatsMoyens(M, k, a) {
   const s = M.sides[k], adv = M.sides[1 - k];
   const tal = talent(s, a), att = tal == null ? statEffective(M, k, 'att') : (0.5 * M.st[k].att + 0.5 * tal) * cran(M.crans[k].att);
   const ratio = att / statEffective(M, 1 - k, 'def');
-  const mai = 0.9 + 0.3 * (s.maitrise?.[s.style] || 0) / 100;
+  const mai = 0.95 + 0.2 * (s.maitrise?.[s.style] || 0) / 100;   // maîtrise du style : ×0,95 à ×1,15
   return DEGATS * a.p * Math.pow(ratio, EXPO) * efficacite(s.style, adv.style) * mai * (1 + 0.06 * (s.je || 0) / 100);
 }
 // qui joue en premier ce tour : la plus rapide (à égalité, au hasard)

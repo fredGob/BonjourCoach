@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.13.2 : super efficace qui se voit
+
+Fred : sa meilleure attaque « super efficace » faisait moins mal que l'attaque « peu efficace » d'une équipe de même niveau.
+Causes : la Défense adverse gonflée deux fois (orientation défensive ±10 %, formation 5-3-2 +8 %, et l'école du bloc bas qui
+comptait aussi dans les notes d'équipe), plus une maîtrise très différente. Corrections : l'école ne compte plus que dans
+le talent des attaques (`qualites(j, 1, true)` pour les notes d'équipe) ; orientation ±6 %, formations ±5 % au plus ;
+maîtrise ×0,95 à ×1,15 ; efficacité ×1,2 / ×0,83. Le panneau « ? » du match explique d'où viennent les dégâts.
+
 ## v0.13.1 : plus de coups énormes
 
 Fred prenait 43 PV sur un Ballon long dans un match équilibré. Puissances resserrées : simple 45 à 100 %, moyenne 55 à 80 %,
