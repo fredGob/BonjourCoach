@@ -25,6 +25,7 @@ export function creerEffectif(club, rng, uid) {
     const niveau = Math.round(club.niveau + (titulaire ? 2 : -4) + (rng.next() + rng.next() - 1) * 7);
     return {
       id: `${club.id}-${uid++}`, prenom, nom, poste, num: NUMS[i],
+      ecole: club.style,   // formé au style du club : ses qualités utiles à ce style sont plus fortes
       niveau, niveau0: niveau, xp: 0, forme: 100, moral: 2 + (rng.chance(0.3) ? 1 : 0),
       matchs: 0, buts: 0, passes: 0, notes: [], sansJouer: 0, parle: -1,
     };

@@ -8,7 +8,7 @@ import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { ecusson } from './art.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe,
-  degatsMoyens, statEffective, remplacer, noter, phraseStyle } from '../engine/combat.js';
+  degatsMoyens, statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent } from '../engine/combat.js';
 import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 // ------------------------------------------------------------------ causerie
@@ -68,6 +68,7 @@ async function combat(G, M, k, connu) {
     const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st]} ${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
     return `<div class="bnom"><b>${esc(s.club.nom)}</b>${styleVu ? chipStyle(s.style) : '<span class="chip" style="background:#555">?</span>'}</div>
       <div class="bpv"><span>PV</span><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
+      <div class="bpv bso"><span>Souffle</span><div class="bj"><div style="width:${souffle(M, kk)}%;background:#6a9ac8"></div></div><b>${Math.round(souffle(M, kk))}</b></div>
       <div class="bcrans">${crans || '&nbsp;'}</div>`;
   };
   const maj = () => {
@@ -132,14 +133,14 @@ function choisirAttaque(M, k, connu) {
   return new Promise(res => {
     el.innerHTML = `<div class="batt">${attaquesDe(s).map(a => {
       const d = a.p ? Math.round(degatsMoyens(M, k, a)) : 0;
-      return `<button class="ba" data-a="${a.id}"><b>${esc(a.nom)}</b><small>${a.p ? `~${d} dégâts · ${Math.round(100 * a.prec)} %` : 'Statut'}</small></button>`;
+      return `<button class="ba" data-a="${a.id}"><b>${esc(a.nom)}</b><small>${a.p ? `~${d} dégâts · ${Math.round(100 * reussite(M, k, a))} %` : `Statut · ${Math.round(100 * reussite(M, k, a))} %`}</small></button>`;
     }).join('')}</div>
       <div class="bbas"><button class="btn small" id="bInfo">?</button><button class="btn small" id="bAuto">L'adjoint choisit</button><button class="btn small" id="bChg">Changements (${M.changements[k]}/3)</button></div>`;
     bind(el, '[data-a]', b => { sfx.menu(); el.innerHTML = ''; res(b.dataset.a); });
     tap(el.querySelector('#bAuto'), () => { sfx.menu(); el.innerHTML = ''; res(choixIA(M, k, 0.05)); });
     tap(el.querySelector('#bInfo'), async () => {
-      openPanel(`<h3>Tes attaques (${STYLES[s.style].nom})</h3>${attaquesDe(s).map(a => `<div class="pl"><span class="nm">${esc(a.nom)}<small>${a.p ? `Puissance ${a.p} · précision ${Math.round(100 * a.prec)} % · ` : 'Statut · '}${esc(a.desc)}</small></span></div>`).join('')}
-        <p class="muted" style="font-size:13px">Ton Attaque ${Math.round(statEffective(M, k, 'att'))}, Défense ${Math.round(statEffective(M, k, 'def'))}, Vitesse ${Math.round(statEffective(M, k, 'vit'))}.${connu ? ` Eux : Attaque ${Math.round(statEffective(M, 1 - k, 'att'))}, Défense ${Math.round(statEffective(M, 1 - k, 'def'))}, Vitesse ${Math.round(statEffective(M, 1 - k, 'vit'))}.` : ''}</p>`, { top: true });
+      openPanel(`<h3>Tes attaques (${STYLES[s.style].nom})</h3>${attaquesDe(s).map(a => `<div class="pl"><span class="nm">${esc(a.nom)}<small>${a.p ? `Puissance ${a.p} · talent ${Math.round(talent(s, a))} · ` : 'Statut · '}réussite ${Math.round(100 * reussite(M, k, a))} % · ${esc(a.desc)}</small></span></div>`).join('')}
+        <p class="muted" style="font-size:13px">Souffle ${Math.round(souffle(M, k))} (la fatigue fait baisser la réussite ; un remplaçant entre avec 100). Ton Attaque ${Math.round(statEffective(M, k, 'att'))}, Défense ${Math.round(statEffective(M, k, 'def'))}, Vitesse ${Math.round(statEffective(M, k, 'vit'))}.${connu ? ` Eux : Attaque ${Math.round(statEffective(M, 1 - k, 'att'))}, Défense ${Math.round(statEffective(M, 1 - k, 'def'))}, Vitesse ${Math.round(statEffective(M, 1 - k, 'vit'))}.` : ''}</p>`, { top: true });
       await whenClosed(true);
     });
     tap(el.querySelector('#bChg'), async () => { await changements(M, k, 'Changements'); res(choisirAttaque(M, k, connu)); });
@@ -191,14 +192,17 @@ function changements(M, k, titre, miTemps = false) {
         <p class="muted" style="font-size:13px">Vert : ton style bat le leur. Changer de style change tes 4 attaques. Maîtrise de ${STYLES[moi.style].nom} : ${Math.round(moi.maitrise[moi.style])}.</p>
         <div class="sect">Orientation</div>
         <div class="seg">${Object.entries(ORIENTATIONS).map(([o, O]) => `<button data-or="${o}" class="${moi.orientation === o ? 'on' : ''}">${O.nom}</button>`).join('')}</div>` : ''}
-        <div class="sect">Changements (${M.changements[k]}/3)${sortant ? ' · choisis le remplaçant' : ' · touche le joueur qui sort'}</div>
-        ${moi.onze.map(o => { const j = joueur(moi, o.id); return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="mo">${moralIcone(j.moral)}</span><span class="lv">${j.niveau}</span></button>`; }).join('')}
-        ${sortant ? moi.banc.map(id => { const j = joueur(moi, id); return `<button class="pl banc" data-in="${id}"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="lv">${j.niveau}</span></button>`; }).join('') : ''}
+        <div class="sect">Remplaçants · ${M.changements[k]}/3 changements faits</div>
+        <p class="muted" style="font-size:13px;margin:0 2px 6px">${M.changements[k] >= 3 ? 'Plus de changement possible.' : sortant ? `<b>${esc(joueur(moi, sortant).nom)}</b> sort : touche le remplaçant qui entre.` : 'Touche le titulaire qui sort (les plus fatigués sont en rouge), puis le remplaçant. Un remplaçant entre avec 100 de souffle.'}</p>
+        ${moi.banc.length ? moi.banc.map(id => { const j = joueur(moi, id); return `<button class="pl banc${sortant ? ' cible' : ''}" data-in="${id}"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}<small>sur le banc · souffle 100</small></span><span class="lv">${j.niveau}</span></button>`; }).join('') : '<p class="muted">Plus personne sur le banc.</p>'}
+        <div class="sect">Sur le terrain</div>
+        ${moi.onze.map(o => { const j = joueur(moi, o.id), so = Math.round(M.souffle[o.id] ?? 100); return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}<small class="${so < 55 ? 'bad' : so < 75 ? '' : 'good'}">souffle ${so}</small></span><span class="mo">${moralIcone(j.moral)}</span><span class="lv">${j.niveau}</span></button>`; }).join('')}
         <div class="row"><button class="btn primary" id="aGo">Reprendre le match</button></div>`, { close: false, keep: true });
+      if (sortant) p.querySelector('.cible')?.scrollIntoView({ block: 'center' });
       bind(p, '[data-s]', el => { moi.style = el.dataset.s; sfx.menu(); draw(); });
       bind(p, '[data-or]', el => { moi.orientation = el.dataset.or; sfx.menu(); draw(); });
       bind(p, '[data-out]', el => { if (M.changements[k] >= 3) { toast('Plus de changement possible.'); return; } sortant = sortant === el.dataset.out ? null : el.dataset.out; draw(); });
-      bind(p, '[data-in]', el => { if (remplacer(M, k, sortant, el.dataset.in)) { sortant = null; sfx.menu(); } draw(); });
+      bind(p, '[data-in]', el => { if (!sortant) { toast('Touche d\'abord le joueur qui sort.'); return; } if (remplacer(M, k, sortant, el.dataset.in)) { sortant = null; sfx.menu(); } draw(); });
       tap(p.querySelector('#aGo'), () => { closePanel(); res(); });
     };
     draw();

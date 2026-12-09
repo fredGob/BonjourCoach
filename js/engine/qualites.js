@@ -13,6 +13,15 @@ const PROFIL = {
   MIL: { passing: 8, vision: 8, stamina: 6, workRate: 6, decisions: 4, firstTouch: 4, heading: -4, finishing: -4 },
   ATT: { finishing: 10, offBall: 10, pace: 5, accel: 5, dribbling: 5, composure: 3, tackling: -15, positioning: -8, workRate: -3 },
 };
+// qualités travaillées par l'« école » du club (style dans lequel le joueur a été formé) : +ECOLE
+const ECOLE = 7;
+const QUALITES_ECOLE = {
+  possession: ['passing', 'firstTouch', 'vision', 'composure'],
+  bloc: ['positioning', 'heading', 'tackling', 'composure'],
+  direct: ['heading', 'aggression', 'offBall', 'anticipation'],
+  contre: ['pace', 'accel', 'finishing', 'tackling', 'anticipation'],
+  pressing: ['workRate', 'aggression', 'stamina', 'anticipation', 'tackling'],
+};
 const GARDIEN_SEUL = ['reflexes', 'handling'];      // pour un joueur de champ, ces deux qualités restent faibles
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; }
@@ -24,7 +33,7 @@ export function qualites(j, coef = 1) {
   const notes = {};
   for (const [cle, fichier] of QUALITES) {
     const perso = (hash(j.id + cle) - 0.5) * 10;      // ±5 : chaque joueur a ses points forts
-    let v = base + (pr[cle] || 0) + perso;
+    let v = base + (pr[cle] || 0) + perso + (j.ecole && QUALITES_ECOLE[j.ecole]?.includes(cle) ? ECOLE : 0);
     if (j.poste !== 'GB' && GARDIEN_SEUL.includes(cle)) v = 20 + perso;
     notes[fichier] = borne(v);
   }

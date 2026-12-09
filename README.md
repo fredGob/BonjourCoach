@@ -75,6 +75,18 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.12 : talent, cohérence avec le style, fatigue
+
+- **Talent** (`TALENT` dans `combat.js`) : chaque attaque qui fait des dégâts est jouée par certaines lignes avec certaines qualités
+  (Ballon long : jeu de tête et appels des attaquants et défenseurs…). Sa force = moitié Attaque de l'équipe, moitié talent.
+  L'écart « naturel » dû aux profils de poste est retiré (`decalage()`), seuls le niveau et l'école comptent.
+- **École** : chaque joueur créé porte le style de son club (`ecole`) : +7 aux qualités de ce style (`QUALITES_ECOLE` dans
+  `qualites.js`). Un effectif est donc plus fort dans son style naturel (★ dans l'onglet Style). Anciennes sauvegardes : sans école.
+- **Fatigue** : chaque attaque coûte du souffle aux 11 (moins avec une bonne endurance ; plus en pressing), réussite × (1 − 0,4 × fatigue).
+  +12 de souffle à la mi-temps, un remplaçant entre à 100. L'IA remplace les joueurs sous 55.
+- Écran des changements : banc affiché en premier, souffle de chaque joueur. `DEGATS` 0,40 : ≈ 2,5-3 buts/match,
+  Saint-Aubin top 4 dans 45 % des saisons en contrant l'adversaire.
+
 ## v0.11.2 : attaques fortes = souvent ratées
 
 Retour de Fred : l'adversaire enlevait ~25 PV à chaque Ballon long, sans jamais rater, malgré « peu efficace ».

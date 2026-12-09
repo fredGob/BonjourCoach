@@ -77,3 +77,25 @@ test('l\'équipe la plus rapide joue en premier', () => {
 test('un style qui bat l\'autre fait plus de dégâts', () => {
   assert.ok(K.efficacite('pressing', 'possession') > 1); assert.ok(K.efficacite('possession', 'pressing') < 1); assert.equal(K.efficacite('bloc', 'bloc'), 1);
 });
+
+test('fatigue : le souffle baisse, la réussite aussi ; un remplaçant entre avec 100', async () => {
+  const C = await import('../js/engine/combat.js');
+  const G = W.partieMatchRapide(3), { M, k } = W.preparerMatch(G, makeRng(3));
+  const a = C.attaquesDe(M.sides[k])[1], r0 = C.reussite(M, k, a);
+  for (let i = 0; i < 6; i++) C.jouerTour(M, [C.attaquesDe(M.sides[0])[0].id, C.attaquesDe(M.sides[1])[0].id]);
+  assert.ok(C.souffle(M, k) < 90);
+  assert.ok(C.reussite(M, k, a) < r0);
+  const s = M.sides[k], sort = s.onze[5].id, entre = s.banc[1];
+  assert.ok(C.remplacer(M, k, sort, entre));
+  assert.equal(M.souffle[entre], 100);
+});
+
+test('talent : l\'école du club rend son style plus fort que la moyenne', async () => {
+  const C = await import('../js/engine/combat.js');
+  let mieux = 0, n = 0;
+  for (let s = 0; s < 10; s++) {
+    const G = W.partieMatchRapide(s), sd = W.side(G, G.me), co = CYCLE.map(st => C.coherence(sd, st));
+    n++; if (C.coherence(sd, sd.style) >= co.reduce((x, y) => x + y) / co.length) mieux++;
+  }
+  assert.ok(mieux >= 8, `${mieux}/${n}`);
+});

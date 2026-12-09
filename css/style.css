@@ -98,6 +98,8 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .pl{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:9px;padding:7px 9px;margin-bottom:5px;width:100%;text-align:left;border:1px solid transparent}
 .pl.sel{border-color:var(--accent);background:#3c4a40}
 .pl.banc{opacity:.82}
+.pl.banc.cible{opacity:1;border-color:#6fae6a}
+.bso{margin-top:3px}.bso span{color:#8ab4dc}
 .pl .po{width:34px;flex:none;font-size:12px;border-radius:5px;text-align:center;padding:2px 0;color:#111;font-weight:700}
 .po.GB{background:#d8b040}.po.DEF{background:#6a9ad0}.po.MIL{background:#7fc08a}.po.ATT{background:#e07a6a}
 .pl .nm{flex:1;min-width:0;font-size:calc(15px*var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

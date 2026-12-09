@@ -14,7 +14,7 @@ import { qualites } from './qualites.js';
 export const TOURS = 8;              // tours par mi-temps (à affiner avec Fred)
 export const PV_MAX = 100;
 const env = globalThis.process?.env || {};
-const DEGATS = +env.BC_DEG || 0.34;  // échelle des dégâts (réglée avec tools/simule.mjs)
+const DEGATS = +env.BC_DEG || 0.40;  // échelle des dégâts (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
 
 // 4 attaques par style. p : puissance (dégâts) ; prec : précision ; effet : statut (crans de statistique, soin…)
@@ -86,10 +86,43 @@ export function statsEquipe(side) {
   return { ...st, base, bonus, moral };
 }
 
+// talent d'une équipe pour une attaque (même échelle que l'Attaque) : moyenne des qualités utiles des joueurs des lignes concernées
+export function talent(side, a) {
+  const T = TALENT[a.id]; if (!T) return null;
+  const v = side.onze.filter(o => T.l.includes(o.poste)).map(o => { const j = joueur(side, o.id), q = qualites(j); return (j.poste === o.poste ? 1 : 0.85) * moy(T.q.map(c => q[c])); });
+  return v.length ? moy(v) - (decalage()[a.id] || 0) : 50;
+}
+// les profils de poste rendent certaines attaques « naturellement » plus fortes (les milieux passent bien) :
+// on retire cet écart, mesuré sur une équipe neutre, pour que seuls le talent et l'école du club comptent
+let DECALAGE = null;
+function decalage() {
+  if (DECALAGE) return DECALAGE;
+  const postes = ['GB', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT'];
+  const neutres = [];
+  for (let n = 0; n < 6; n++) neutres.push(...postes.map((poste, i) => ({ id: `neutre-${n}-${i}`, poste, niveau: 50, forme: 100 })));
+  const brut = {};
+  for (const id in TALENT) {
+    const v = [];
+    for (let n = 0; n < 6; n++) {
+      const js = neutres.slice(n * 11, n * 11 + 11), sd = { club: { joueurs: js }, onze: js.map(j => ({ id: j.id, poste: j.poste })) };
+      v.push(moy(sd.onze.filter(o => TALENT[id].l.includes(o.poste)).map(o => { const q = qualites(joueur(sd, o.id)); return moy(TALENT[id].q.map(c => q[c])); })));
+    }
+    brut[id] = moy(v);
+  }
+  const m = moy(Object.values(brut)), d = {};
+  for (const id in brut) d[id] = brut[id] - m;
+  return (DECALAGE = d);
+}
+// cohérence d'un style avec l'effectif : talent moyen de ses attaques qui font des dégâts
+export function coherence(side, style = side.style) {
+  return moy(ATTAQUES[style].filter(a => TALENT[a.id]).map(a => talent(side, a)));
+}
+
 // side = { club, onze, style, formation, orientation, maitrise, je, banc, ia }
 export function creerMatch(dom, ext, rng) {
   const M = { rng, t: 0, mitemps: 1, score: [0, 0], events: [], sides: [dom, ext], stats: {}, fini: false, changements: [0, 0], ko: [0, 0] };
-  for (const s of M.sides) for (const o of s.onze) M.stats[o.id] = { buts: 0, passes: 0, arrets: 0, entre: 0, sorti: null };
+  M.souffle = {};
+  for (const s of M.sides) for (const o of s.onze) { M.stats[o.id] = { buts: 0, passes: 0, arrets: 0, entre: 0, sorti: null }; M.souffle[o.id] = 100; }
   nouveauCombat(M);
   return M;
 }
@@ -101,7 +134,39 @@ function nouveauCombat(M) {
   M.t = 0;
 }
 export const estMiTemps = M => M.mitemps === 1 && M.t >= TOURS;
-export function secondePeriode(M) { M.mitemps = 2; nouveauCombat(M); }
+export function secondePeriode(M) { M.mitemps = 2; for (const id in M.souffle) M.souffle[id] = Math.min(100, M.souffle[id] + RECUP_MT); nouveauCombat(M); }
+const RECUP_MT = 12;                 // souffle récupéré à la mi-temps
+// souffle de l'équipe (0-100) : moyenne des 11 sur le terrain
+export const souffle = (M, k) => moy(M.sides[k].onze.map(o => M.souffle[o.id] ?? 100));
+// réussite d'une attaque : sa précision, abaissée par la fatigue (à 50 de souffle : −20 %)
+const FATIGUE = +env.BC_FAT || 0.4;
+export const reussite = (M, k, a) => a.prec * (1 - FATIGUE * (1 - souffle(M, k) / 100));
+// chaque attaque fatigue les 11 ; l'endurance limite la perte (endurance 70 : ~2,2 par attaque)
+function fatiguer(M, k, a) {
+  const s = M.sides[k], c = COUT[a.id] ?? 1;
+  for (const o of s.onze) {
+    const end = qualites(joueur(s, o.id)).endurance;
+    M.souffle[o.id] = Math.max(0, (M.souffle[o.id] ?? 100) - PERTE * c * Math.max(0.3, 1.45 - end / 100));
+  }
+}
+const PERTE = +env.BC_PERTE || 5;
+// talent : qui fait l'attaque (lignes) et avec quelles qualités. La force d'une attaque mêle l'Attaque de l'équipe
+// et le talent des joueurs concernés : une équipe de bons passeurs est forte en possession, des costauds de la tête au jeu direct.
+export const TALENT = {
+  uneDeux: { l: ['MIL', 'ATT'], q: ['passe', 'prise_de_balle'] },
+  entreLignes: { l: ['MIL', 'ATT'], q: ['vision', 'passe', 'appels'] },
+  relance: { l: ['DEF', 'GB'], q: ['passe', 'sang_froid', 'placement'] },
+  cpa: { l: ['DEF', 'ATT'], q: ['jeu_de_tete', 'placement'] },
+  deuxieme: { l: ['MIL'], q: ['agressivite', 'anticipation'] },
+  balLong: { l: ['ATT', 'DEF'], q: ['jeu_de_tete', 'appels'] },
+  recup: { l: ['MIL', 'DEF'], q: ['tacle', 'anticipation'] },
+  eclair: { l: ['ATT', 'MIL'], q: ['vitesse', 'acceleration', 'finition'] },
+  pressing: { l: ['ATT', 'MIL'], q: ['volume_de_course', 'agressivite'] },
+  contrePressing: { l: ['MIL', 'ATT'], q: ['anticipation', 'volume_de_course', 'tacle'] },
+};
+// fatigue : ce que coûte une attaque en souffle (1 = normal) ; les styles qui courent beaucoup coûtent plus
+const COUT = { pressing: 1.5, harceler: 1.5, intensite: 1.6, contrePressing: 1.3, jouerVite: 1.3, eclair: 1.2, temporiser: 0.3, compact: 0.6, laisserVenir: 0.6 };
+
 export const minute = M => Math.min(90, (M.mitemps - 1) * 45 + Math.round(45 * (M.t + 0.5) / TOURS));
 const CRAN = +env.BC_CRAN || 0.15; // un cran = ±15 % sur la statistique (3 crans : ×1,45)
 const cran = n => n >= 0 ? 1 + CRAN * n : 1 / (1 + CRAN * -n);
@@ -115,7 +180,8 @@ export const attaquesDe = side => ATTAQUES[side.style];
 export function degatsMoyens(M, k, a) {
   if (!a.p) return 0;
   const s = M.sides[k], adv = M.sides[1 - k];
-  const ratio = statEffective(M, k, 'att') / statEffective(M, 1 - k, 'def');
+  const tal = talent(s, a), att = tal == null ? statEffective(M, k, 'att') : (0.5 * M.st[k].att + 0.5 * tal) * cran(M.crans[k].att);
+  const ratio = att / statEffective(M, 1 - k, 'def');
   const mai = 0.9 + 0.3 * (s.maitrise?.[s.style] || 0) / 100;
   return DEGATS * a.p * Math.pow(ratio, EXPO) * efficacite(s.style, adv.style) * mai * (1 + 0.06 * (s.je || 0) / 100);
 }
@@ -128,6 +194,7 @@ export function premier(M) {
 // joue un tour complet : choix = [id attaque équipe 0, id attaque équipe 1]. Renvoie la liste des événements.
 export function jouerTour(M, choix) {
   if (M.fini) throw new Error('match fini');
+  for (const k of [0, 1]) if (M.sides[k].ia) changementsIA(M, k);
   const out = [], ordre = premier(M) === 0 ? [0, 1] : [1, 0];
   out.push({ type: 'premier', k: ordre[0] });
   for (const k of ordre) {
@@ -143,7 +210,9 @@ function agir(M, k, a, out) {
   const rng = M.rng, d = 1 - k, min = minute(M);
   const ev = { type: 'attaque', k, id: a.id, nom: a.nom, min };
   out.push(ev);
-  if (!rng.chance(a.prec)) { ev.rate = true; return; }
+  const ok = rng.chance(reussite(M, k, a));
+  fatiguer(M, k, a);
+  if (!ok) { ev.rate = true; return; }
   if (a.p) {
     ev.genie = rng.chance(0.08);                    // éclair de génie : dégâts ×1,5
     const dg = Math.min(50, Math.max(1, Math.round(degatsMoyens(M, k, a) * (0.85 + 0.3 * rng.next()) * (ev.genie ? 1.5 : 1)))); // au plus une demi-jauge par coup
@@ -172,11 +241,22 @@ function but(M, k, min, out) {
   out.push({ type: 'but', k, min, tid, pid });
 }
 
+// coach automatique : fait sortir les plus fatigués (souffle sous le seuil) pour un remplaçant du même poste
+export function changementsIA(M, k, seuil = 55) {
+  const s = M.sides[k];
+  const fatigues = s.onze.filter(o => o.poste !== 'GB' && (M.souffle[o.id] ?? 100) < seuil).sort((x, y) => M.souffle[x.id] - M.souffle[y.id]);
+  for (const o of fatigues) {
+    if (M.changements[k] >= 3) break;
+    const rempl = s.banc.find(id => joueur(s, id).poste === o.poste) || s.banc.find(id => joueur(s, id).poste !== 'GB');
+    if (rempl) remplacer(M, k, o.id, rempl);
+  }
+}
 export function remplacer(M, k, sortId, entreId) {
   const s = M.sides[k], o = s.onze.find(x => x.id === sortId);
   if (!o || M.changements[k] >= 3) return false;
   o.id = entreId; s.banc = s.banc.filter(x => x !== entreId);
   M.stats[entreId] = { buts: 0, passes: 0, arrets: 0, entre: minute(M), sorti: null };
+  M.souffle[entreId] = 100;
   if (M.stats[sortId]) M.stats[sortId].sorti = minute(M);
   M.changements[k]++;
   M.st[k] = statsEquipe(s);
@@ -188,7 +268,7 @@ export function choixIA(M, k, humeur = 0.25) {
   const rng = M.rng, s = M.sides[k], cr = M.crans[k], ca = M.crans[1 - k], restants = TOURS - M.t;
   let best = null;
   for (const a of attaquesDe(s)) {
-    let v = a.prec * degatsMoyens(M, k, a);
+    let v = reussite(M, k, a) * degatsMoyens(M, k, a);
     if (a.p && v >= M.pv[1 - k]) v += 30;                        // il peut finir : on tente
     const e = a.effet;
     if (e) {
@@ -211,6 +291,7 @@ export function simulerMatch(dom, ext, rng, auMiTemps = null) { return finirMatc
 export function finirMatch(M, auMiTemps = null) {
   while (!M.fini) {
     if (estMiTemps(M)) { if (auMiTemps) auMiTemps(M); secondePeriode(M); }
+    for (const k of [0, 1]) changementsIA(M, k);
     tourIA(M);
   }
   return M;

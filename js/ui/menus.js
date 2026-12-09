@@ -8,7 +8,7 @@ import { STYLES, CYCLE, FORMATIONS, MORAL, duel, battus, batteurs, onzeAuto, niv
 import { bancAuto, NB_REMPLACANTS } from '../engine/saison.js';
 import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario } from '../engine/semaine.js';
 import { ficheJoueur } from './fiche.js';
-import { statsEquipe, ATTAQUES, ORIENTATIONS } from '../engine/combat.js';
+import { statsEquipe, ATTAQUES, ORIENTATIONS, talent, coherence } from '../engine/combat.js';
 
 const POSTE_ORDRE = { GB: 0, DEF: 1, MIL: 2, ATT: 3 };
 export const formeCouleur = f => f >= 85 ? '#6fae6a' : f >= 65 ? '#c8b040' : '#c8584a';
@@ -112,14 +112,15 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
       <p class="muted" style="font-size:13px;margin:0 2px 6px">Pas sur la feuille dimanche : leur moral baissera.</p>
       ${nc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id, extra: j.nonConvoque === G.semaine - 1 ? ' · <span class="bad">déjà écarté la semaine dernière</span>' : '' })).join('')}`;
     } else {
+      const sdStyle = side(G, G.me), coMax = Math.max(...CYCLE.map(s => Math.round(coherence(sdStyle, s))));
       corps = `<p style="margin:8px 2px">${connu ? `Ils jouent en ${chipStyle(adv)}.` : 'Leur style est inconnu : visionne leur dernier match sur l\'écran de ton bureau.'}</p>
       <div class="styles">${CYCLE.map(s => {
-        const m = Math.round(club.maitrise[s]), d = adv ? duel(s, adv) : 0;
-        return `<button class="stc${t.style === s ? ' on' : ''}" data-s="${s}"><b><span class="pastille" style="background:${STYLES[s].couleur}"></span>${STYLES[s].nom}</b>${adv ? (d > 0 ? '<span class="ok">Fort contre eux</span>' : d < 0 ? '<span class="ko">Faible contre eux</span>' : '<span class="muted">Neutre</span>') : `<span class="muted">Bat : ${battus(s).map(x => STYLES[x].court).join(', ')}</span>`}<div class="mt"><div style="width:${m}%"></div></div><small class="muted">Maîtrise ${m}</small></button>`;
+        const m = Math.round(club.maitrise[s]), d = adv ? duel(s, adv) : 0, co = Math.round(coherence(sdStyle, s));
+        return `<button class="stc${t.style === s ? ' on' : ''}" data-s="${s}"><b><span class="pastille" style="background:${STYLES[s].couleur}"></span>${STYLES[s].nom}</b>${adv ? (d > 0 ? '<span class="ok">Fort contre eux</span>' : d < 0 ? '<span class="ko">Faible contre eux</span>' : '<span class="muted">Neutre</span>') : `<span class="muted">Bat : ${battus(s).map(x => STYLES[x].court).join(', ')}</span>`}<div class="mt"><div style="width:${m}%"></div></div><small class="muted">Maîtrise ${m} · talent ${co}${co === coMax ? ' ★' : ''}</small></button>`;
       }).join('')}<div class="stc" style="font-size:12px"><span class="muted">Chaque style bat les deux suivants :<br>POS → BLO → DIR → CON → PRE → POS</span></div></div>
       <div class="sect">Orientation</div>
       <div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div>
-      <p class="muted" style="font-size:13px;margin:6px 2px">Offensif : Attaque +10 %, Défense −10 %. Défensif : l'inverse. La formation et le moral de l'équipe jouent aussi sur les stats.</p>`;
+      <p class="muted" style="font-size:13px;margin:6px 2px">Talent : ce que valent tes titulaires dans les attaques de ce style (★ : le style qui leur va le mieux). Offensif : Attaque +10 %, Défense −10 %. Défensif : l'inverse. La formation et le moral de l'équipe jouent aussi sur les stats.</p>`;
     }
     const bandeau = sel ? `<div class="tsel"><span><b>${esc(nomCourt(par[sel]))}</b> sélectionné : touche le joueur à échanger.</span><button class="btn small" id="tFiche">Fiche</button><button class="btn small" id="tAnn">Annuler</button></div>` : '';
     const p = openPanel(entete + corps + bandeau + (bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''), { keep: true, close: !bouton });
@@ -149,7 +150,7 @@ export function carteEquipe(G) {
   return `<div class="carte">
     <div class="ctete"><span class="chip" style="background:${STYLES[t.style].couleur}">${STYLES[t.style].nom}</span><span>${t.formation} · ${ORIENTATIONS[t.orientation || 'equilibre'].nom} · moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
     ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}
-    <div class="catt">${ATTAQUES[t.style].map(a => `<div><b>${a.nom}</b><small>${a.p ? `Puissance ${a.p} · précision ${Math.round(100 * a.prec)} %` : 'Statut'} · ${a.desc}</small></div>`).join('')}</div>
+    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = talent(sd, a); return `<div><b>${a.nom}</b><small>${a.p ? `Puissance ${a.p} · réussite ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}` : 'Statut'} · ${a.desc}</small></div>`; }).join('')}</div>
   </div>`;
 }
 const fmt = x => `<span class="${x > 0.001 ? 'good' : x < -0.001 ? 'bad' : 'muted'}">${x >= 0 ? '+' : ''}${Math.round(x * 100)} %</span>`;
