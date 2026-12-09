@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { makeRng } from '../js/engine/rng.js';
 import * as W from '../js/engine/semaine.js';
 import { onzeAuto } from '../js/engine/tactique.js';
-import { jouerTranche, noter } from '../js/engine/match.js';
+import { noter, finirMatch } from '../js/engine/combat.js';
 import { sceneJoueur, lignesPresident, ligneJosiane } from '../js/ia/banque.js';
 import { EFFETS } from '../js/ia/ia.js';
 
@@ -23,7 +23,7 @@ test('chaque joueur a une scène complète à chaque semaine de la saison', () =
       const me = W.monClub(G); G.moi.onze = onzeAuto(me.joueurs, G.moi.formation);
       for (let d = 0; d < 6; d++) W.finJournee(G);
       const { M, k } = W.preparerMatch(G, rng);
-      while (!M.fini) jouerTranche(M);
+      finirMatch(M);
       W.cloturerSemaine(G, M, k, noter(M, rng), rng);
     }
     assert.ok(vus.size >= 15, `${club} : seulement ${vus.size} scènes différentes vues`);

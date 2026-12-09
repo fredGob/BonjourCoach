@@ -47,8 +47,17 @@ await page.waitForFunction(() => document.querySelector('#jhud').textContent.inc
 await teleport(12, 15, 'up'); await A(); await choisir('Aller directement au match'); await wait(500); await dialogues();
 await wait(400); await shot('16-compo');
 await page.locator('#panel #tGo').click(); await wait(300); await shot('17-causerie'); await choisir('Motivante'); await dialogues();
-await wait(500); await shot('18-resultat'); await page.locator('#panel [data-x]').click(); await wait(400);
-await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(500);
+await wait(1500); await shot('18-match');
+let n = 0;
+for (let i = 0; i < 600; i++) {
+  if (await page.locator('#ov2.on').count()) { await shot('19-mitemps-causerie'); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
+  if (await page.locator('#ov.on #aGo').count()) { await shot('20-mitemps'); await page.locator('#aGo').click(); await wait(300); continue; }
+  if (await page.locator('#ov.on .notes').count()) { await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(500); break; }
+  if (await page.locator('#mact [data-a]').count()) { n++; if (n === 1) await shot('18b-attaques'); await page.locator('#mact [data-a]').nth(n % 4).click(); await wait(400); if (n === 2) await shot('18c-tour'); continue; }
+  if (n >= 1 && n <= 3 && i % 3 === 0) await shot('18d-combat-' + i);
+  await wait(250);
+}
+console.log('attaques choisies :', n);
 await wait(900); await shot('22-classement');
 await dialogues(); if (await page.locator('#ov.on #panel .xbtn').count()) await page.locator('#panel .xbtn').click(); await wait(800); await dialogues(); await shot('23-lundi');
 const etat = await page.evaluate(() => ({ semaine: window.__coach.C.G.semaine, jour: window.__coach.C.G.jour, res: window.__coach.C.G.histo }));

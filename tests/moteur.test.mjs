@@ -5,7 +5,7 @@ import { CYCLE, duel, battus, batteurs, bonusStyle } from '../js/engine/tactique
 import { calendrier, gagnerXp, PLAFOND_PROGRES } from '../js/engine/saison.js';
 import * as W from '../js/engine/semaine.js';
 import { makeRng } from '../js/engine/rng.js';
-import { jouerTranche, noter } from '../js/engine/match.js';
+import { noter, finirMatch } from '../js/engine/combat.js';
 
 test('chaque style bat exactement deux styles et perd contre deux', () => {
   for (const s of CYCLE) { assert.equal(battus(s).length, 2); assert.equal(batteurs(s).length, 2); }
@@ -38,7 +38,42 @@ test('pas plus de 3 séances par semaine', () => {
 });
 test('une saison complète se joue jusqu\'au bout', () => {
   const G = W.nouvellePartie(1, 'tilleuls', 2), rng = makeRng(3);
-  while (!G.fini) { for (let d = 0; d < 6; d++) W.finJournee(G); const { M, k } = W.preparerMatch(G, rng); while (!M.fini) jouerTranche(M); W.cloturerSemaine(G, M, k, noter(M, rng), rng); }
+  while (!G.fini) { for (let d = 0; d < 6; d++) W.finJournee(G); const { M, k } = W.preparerMatch(G, rng); finirMatch(M); W.cloturerSemaine(G, M, k, noter(M, rng), rng); }
   assert.equal(G.S.resultats.length, 22);
   assert.ok(W.verdict(G).fin);
+});
+
+// ---- match façon combat : l'équipe est le Pokémon
+import * as K from '../js/engine/combat.js';
+function unMatch(seed, club = 'staubin') { const G = W.nouvellePartie(1, club, seed), rng = makeRng(seed); return { G, rng, ...W.preparerMatch(G, rng) }; }
+test('chaque style a 4 attaques, dont au moins une qui fait des dégâts et un statut', () => {
+  for (const s of CYCLE) { const a = K.ATTAQUES[s]; assert.equal(a.length, 4); assert.ok(a.some(x => x.p > 0)); assert.ok(a.some(x => x.effet)); }
+});
+test('les stats d\'équipe viennent de la compo ; offensif / défensif les déplace', () => {
+  const { M } = unMatch(2), s = M.sides[0];
+  const eq = K.statsEquipe({ ...s, orientation: 'equilibre' }), of = K.statsEquipe({ ...s, orientation: 'offensif' }), df = K.statsEquipe({ ...s, orientation: 'defensif' });
+  assert.ok(of.att > eq.att && of.def < eq.def && df.def > eq.def && df.att < eq.att);
+  for (const k of ['att', 'def', 'vit']) assert.ok(eq[k] > 20 && eq[k] < 110, `${k} = ${eq[k]}`);
+});
+test('2 combats de TOURS tours ; un KO donne un but et la jauge revient à fond', () => {
+  let vuBut = false;
+  for (let s = 1; s < 10; s++) {
+    const { M } = unMatch(s); let tours = 0;
+    while (!M.fini) {
+      if (K.estMiTemps(M)) { assert.equal(tours, K.TOURS); K.secondePeriode(M); assert.deepEqual(M.pv, [K.PV_MAX, K.PV_MAX]); }
+      const evs = K.tourIA(M); tours++;
+      const b = evs.find(e => e.type === 'but'); if (b) { vuBut = true; assert.equal(M.pv[1 - b.k] > 0, true); }
+    }
+    assert.equal(tours, 2 * K.TOURS);
+  }
+  assert.ok(vuBut);
+});
+test('l\'équipe la plus rapide joue en premier', () => {
+  const { M } = unMatch(5);
+  M.crans[0].vit = 3; M.crans[1].vit = -3;
+  const evs = K.jouerTour(M, [K.ATTAQUES[M.sides[0].style][0].id, K.ATTAQUES[M.sides[1].style][0].id]);
+  assert.equal(evs[0].type, 'premier'); assert.equal(evs[0].k, 0);
+});
+test('un style qui bat l\'autre fait plus de dégâts', () => {
+  assert.ok(K.efficacite('pressing', 'possession') > 1); assert.ok(K.efficacite('possession', 'pressing') < 1); assert.equal(K.efficacite('bloc', 'bloc'), 1);
 });

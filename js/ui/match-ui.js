@@ -1,11 +1,14 @@
-// Jour de match, version minimale : compo, causerie, puis le résultat est calculé à partir de la force des équipes
-// (js/engine/match.js). Pas de visualisation ni d'interaction pendant le match : score, buteurs et notes des joueurs.
-// (Le moteur de match est retiré en attendant le nouveau système choisi avec Fred.)
-import { C, $, tap, esc } from '../ctx.js';
+// Jour de match façon combat de dresseurs : notre équipe contre la leur, face à face (l'équipe est le Pokémon).
+// À chaque tour, on choisit une des 4 attaques de notre style ; l'équipe la plus rapide agit la première.
+// Une équipe mise KO encaisse un but (courte animation), puis sa jauge revient à fond. Deux combats : un par mi-temps.
+import { C, $, tap, wait, esc, toast } from '../ctx.js';
 import { foot, sfx } from '../audio.js';
-import { say, narrate, choice, openPanel, closePanel, whenClosed } from './dialogue.js';
-import { ecranTactique, estimation } from './menus.js';
-import { joueur, jouerTranche, noter } from '../engine/match.js';
+import { say, narrate, choice, openPanel, closePanel, bind, whenClosed } from './dialogue.js';
+import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
+import { ecusson } from './art.js';
+import { STYLES, CYCLE, duel } from '../engine/tactique.js';
+import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe,
+  degatsMoyens, statEffective, remplacer, noter, phraseStyle } from '../engine/combat.js';
 import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 // ------------------------------------------------------------------ causerie
@@ -32,30 +35,174 @@ export async function jourDeMatch() {
   const ctxt = r > 1.06 ? 'favori' : r < 0.94 ? 'outsider' : 'serre';
   const ch = await choice('Causerie d\'avant-match', CAUSERIES, { intro: `<p class="muted">${ctxt === 'favori' ? 'Sur le papier, vous êtes favoris.' : ctxt === 'outsider' ? 'Sur le papier, l\'adversaire est plus fort.' : 'Le match s\'annonce serré.'}</p>` });
   await say(REACTION[effetCauserie(G, ch, ctxt)], 'Vestiaire');
-  // le match est calculé d'un coup
   const { M, k } = preparerMatch(G, C.rng);
-  while (!M.fini) { if (M.t === 9) iaMiTemps(M, 1 - k, C.rng); jouerTranche(M); }
-  G.scout[G.semaine] = true;
-  foot.sifflet(3);
-  await ecranResultat(M, k);
+  await combat(G, M, k, !!G.scout[G.semaine]);
   const notes = noter(M, C.rng);
   await ecranNotes(G, M, k, notes);
   const rangAvant = rang(G.S, G.me);
   cloturerSemaine(G, M, k, notes, C.rng);
+  $('match').classList.remove('on');
   return { M, k, rangAvant };
 }
 
-// score et buteurs
-async function ecranResultat(M, k) {
+const NOM_STAT = { att: 'Attaque', def: 'Défense', vit: 'Vitesse' };
+const couleurPV = v => v > 55 ? '#6fae6a' : v > 25 ? '#d8b040' : '#c8584a';
+const rapide = { on: false };
+const pause = ms => wait(rapide.on ? Math.min(ms, 180) : ms);
+
+async function combat(G, M, k, connu) {
   const moi = M.sides[k], lui = M.sides[1 - k];
-  const ligne = e => { const s = M.sides[e.k], t = joueur(s, e.tid), p = e.pid ? joueur(s, e.pid) : null;
-    return `<div class="pl"><span class="nm">${e.min}' ⚽ ${esc(t.prenom[0])}. ${esc(t.nom)}${p ? ` <small>passe de ${esc(p.prenom[0])}. ${esc(p.nom)}</small>` : ''}</span><span class="lv">${esc(s.club.court)}</span></div>`; };
-  const buts = M.events.filter(e => e.type === 'but');
-  openPanel(`<h3>${esc(moi.club.court)} ${M.score[k]} - ${M.score[1 - k]} ${esc(lui.club.court)}</h3>
-    ${buts.length ? buts.map(ligne).join('') : '<p class="muted">Aucun but.</p>'}
-    <div class="row"><button class="btn primary" data-x>Voir les notes</button></div>`, { close: false });
-  tap($('panel').querySelector('[data-x]'), () => { sfx.menu(); closePanel(); });
-  await whenClosed();
+  $('match').classList.add('on');
+  $('bNous').innerHTML = ecusson(moi.club, 92); $('bEux').innerHTML = ecusson(lui.club, 92);
+  const carte = kk => {
+    const s = M.sides[kk], cr = M.crans[kk], pv = M.pv[kk], styleVu = kk === k || connu;
+    const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st]} ${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
+    return `<div class="bnom"><b>${esc(s.club.nom)}</b>${styleVu ? chipStyle(s.style) : '<span class="chip" style="background:#555">?</span>'}</div>
+      <div class="bpv"><span>PV</span><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
+      <div class="bcrans">${crans || '&nbsp;'}</div>`;
+  };
+  const maj = () => {
+    $('cNous').innerHTML = carte(k); $('cEux').innerHTML = carte(1 - k);
+    $('mscore').innerHTML = `<span>${esc(moi.club.court)}</span><b>${M.score[k]} - ${M.score[1 - k]}</b><span>${esc(lui.club.court)}</span><small>${M.fini ? 'Fin du match' : `${M.mitemps === 1 ? '1re' : '2e'} mi-temps · tour ${Math.min(TOURS, M.t + 1)}/${TOURS} · ${minute(M)}'`}</small>`;
+  };
+  const dire = async (t, ms = 900) => { $('mlog').innerHTML = t; await pause(ms); };
+  const secouer = kk => { const el = $(kk === k ? 'bNous' : 'bEux'); el.classList.remove('touche'); void el.offsetWidth; el.classList.add('touche'); };
+  tap($('mlog'), () => { rapide.on = true; });
+  maj();
+  foot.sifflet();
+  await dire(`Coup d'envoi ! ${esc(moi.club.nom)} contre ${esc(lui.club.nom)}.`, 1000);
+  if (connu) await dire(phraseStyle(moi.style, lui.style).txt, 1200);
+
+  while (!M.fini) {
+    if (estMiTemps(M)) {
+      $('mact').innerHTML = ''; foot.sifflet(2);
+      await dire(`Mi-temps : ${M.score[k]} - ${M.score[1 - k]}.`, 900);
+      G.scout[G.semaine] = true; connu = true;
+      const adapte = iaMiTemps(M, 1 - k, C.rng);
+      await miTemps(G, M, k, adapte);
+      secondePeriode(M); maj();
+      if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`, 1100);
+      foot.sifflet(); await dire('Deuxième combat ! Les jauges sont pleines.', 900);
+    }
+    rapide.on = false;
+    const monChoix = await choisirAttaque(M, k, connu);
+    const choix = []; choix[k] = monChoix; choix[1 - k] = choixIA(M, 1 - k);
+    const evs = jouerTour(M, choix);
+    for (const e of evs) {
+      const nous = e.k === k, nom = esc(M.sides[e.k].club.court);
+      if (e.type === 'premier') await dire(`${nom} est ${nous ? 'plus rapide : vous jouez' : 'plus rapide : ils jouent'} en premier.`, 700);
+      else if (e.type === 'attaque') {
+        await dire(`${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`, 700);
+        if (e.rate) { foot.rate(); await dire('C\'est raté !', 700); continue; }
+        if (e.degats) {
+          foot.frappe(); secouer(1 - e.k); maj();
+          await dire(`${e.genie ? '<b>Éclair de génie !</b> ' : ''}${e.degats} de dégâts.${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, 900);
+        }
+      } else if (e.type === 'cran') {
+        maj(); foot.passe();
+        await dire(`${e.k === k ? 'Notre' : 'Leur'} ${NOM_STAT[e.stat]} ${e.de > 0 ? 'monte' : 'baisse'}${Math.abs(e.de) > 1 ? ' beaucoup' : ''} !`, 800);
+      } else if (e.type === 'soin') { maj(); await dire(`${nous ? 'Vous récupérez' : `${nom} récupère`} ${e.pv} PV.`, 800); }
+      else if (e.type === 'but') {
+        await animationBut(e.k === k ? moi.club : lui.club);
+        maj();
+        const se = M.sides[e.k], t = joueur(se, e.tid), pj = e.pid ? joueur(se, e.pid) : null;
+        if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (_) { /* rien */ }
+        await dire(`<b>${e.min}' BUT ${nous ? 'pour nous' : 'pour ' + nom} !</b> ${esc(t.prenom)} ${esc(t.nom)}${pj ? `, passe de ${esc(pj.prenom[0])}. ${esc(pj.nom)}` : ''}. La jauge ${nous ? 'adverse' : 'de votre équipe'} revient à fond.`, 1800);
+      }
+    }
+    maj();
+  }
+  $('mact').innerHTML = '';
+  foot.sifflet(3); maj();
+  await dire(`Fin du match : ${M.score[k]} - ${M.score[1 - k]}.`, 1300);
+}
+
+// les 4 attaques de notre style, en 2 × 2 comme un menu de combat
+function choisirAttaque(M, k, connu) {
+  const el = $('mact'), s = M.sides[k];
+  return new Promise(res => {
+    el.innerHTML = `<div class="batt">${attaquesDe(s).map(a => {
+      const d = a.p ? Math.round(degatsMoyens(M, k, a)) : 0;
+      return `<button class="ba" data-a="${a.id}"><b>${esc(a.nom)}</b><small>${a.p ? `~${d} dégâts · ${Math.round(100 * a.prec)} %` : 'Statut'}</small></button>`;
+    }).join('')}</div>
+      <div class="bbas"><button class="btn small" id="bInfo">?</button><button class="btn small" id="bAuto">L'adjoint choisit</button><button class="btn small" id="bChg">Changements (${M.changements[k]}/3)</button></div>`;
+    bind(el, '[data-a]', b => { sfx.menu(); el.innerHTML = ''; res(b.dataset.a); });
+    tap(el.querySelector('#bAuto'), () => { sfx.menu(); el.innerHTML = ''; res(choixIA(M, k, 0.05)); });
+    tap(el.querySelector('#bInfo'), async () => {
+      openPanel(`<h3>Tes attaques (${STYLES[s.style].nom})</h3>${attaquesDe(s).map(a => `<div class="pl"><span class="nm">${esc(a.nom)}<small>${a.p ? `Puissance ${a.p} · précision ${Math.round(100 * a.prec)} % · ` : 'Statut · '}${esc(a.desc)}</small></span></div>`).join('')}
+        <p class="muted" style="font-size:13px">Ton Attaque ${Math.round(statEffective(M, k, 'att'))}, Défense ${Math.round(statEffective(M, k, 'def'))}, Vitesse ${Math.round(statEffective(M, k, 'vit'))}.${connu ? ` Eux : Attaque ${Math.round(statEffective(M, 1 - k, 'att'))}, Défense ${Math.round(statEffective(M, 1 - k, 'def'))}, Vitesse ${Math.round(statEffective(M, 1 - k, 'vit'))}.` : ''}</p>`, { top: true });
+      await whenClosed(true);
+    });
+    tap(el.querySelector('#bChg'), async () => { await changements(M, k, 'Changements'); res(choisirAttaque(M, k, connu)); });
+  });
+}
+
+// animation de but : le ballon part dans le filet, le filet se gonfle, « BUT ! »
+export function animationBut(club) {
+  const cv = $('mcv'), cx = cv.getContext('2d'), r = cv.parentElement.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0);
+  const W = r.width, H = r.height, gw = Math.min(W * 0.78, 300), gh = gw * 0.38, gx = (W - gw) / 2, gy = H * 0.22;
+  foot.but(); cv.style.display = 'block';
+  return new Promise(ok => {
+    const t0 = performance.now(), D = rapide.on ? 900 : 1900;
+    const f = now => {
+      const t = Math.min(1, (now - t0) / D), u = Math.min(1, t / 0.45), gonfle = t > 0.45 ? Math.sin(Math.min(1, (t - 0.45) / 0.3) * Math.PI) : 0;
+      cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(10,20,12,.55)'; cx.fillRect(0, 0, W, H);
+      // filet
+      cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1;
+      for (let i = 0; i <= 14; i++) { const x = gx + gw * i / 14, b = gonfle * 10 * Math.sin(Math.PI * i / 14); cx.beginPath(); cx.moveTo(x, gy - b); cx.lineTo(x, gy + gh); cx.stroke(); }
+      for (let j = 0; j <= 6; j++) { const y = gy + gh * j / 6; cx.beginPath(); cx.moveTo(gx, y - gonfle * 6 * (1 - j / 6)); cx.quadraticCurveTo(gx + gw / 2, y - gonfle * 16 * (1 - j / 6), gx + gw, y - gonfle * 6 * (1 - j / 6)); cx.stroke(); }
+      cx.strokeStyle = '#fff'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(gx, gy + gh); cx.lineTo(gx, gy); cx.lineTo(gx + gw, gy); cx.lineTo(gx + gw, gy + gh); cx.stroke();
+      cx.fillStyle = '#3f7a3a'; cx.fillRect(0, gy + gh, W, H - gy - gh);
+      // ballon : du bas de l'écran vers la lucarne
+      const bx = W / 2 + (gx + gw * 0.78 - W / 2) * u, by = H * 0.95 + (gy + gh * 0.3 - H * 0.95) * u - Math.sin(u * Math.PI) * 40, br = 14 - 6 * u;
+      cx.fillStyle = 'rgba(0,0,0,.3)'; cx.beginPath(); cx.ellipse(bx, gy + gh + 6 + (H * 0.95 - gy - gh) * (1 - u), br, br * 0.4, 0, 0, 7); cx.fill();
+      cx.fillStyle = '#fff'; cx.strokeStyle = '#111'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(bx, by, br, 0, 7); cx.fill(); cx.stroke();
+      if (t > 0.45) {
+        const sc = 0.6 + 0.4 * Math.min(1, (t - 0.45) / 0.2);
+        cx.save(); cx.translate(W / 2, H * 0.78); cx.scale(sc, sc);
+        cx.font = 'bold 54px Georgia,serif'; cx.textAlign = 'center'; cx.lineWidth = 6; cx.strokeStyle = club.c1; cx.strokeText('BUT !', 0, 0); cx.fillStyle = '#ffe680'; cx.fillText('BUT !', 0, 0);
+        cx.restore();
+      }
+      if (t < 1) requestAnimationFrame(f); else { cv.style.display = 'none'; ok(); }
+    };
+    requestAnimationFrame(f);
+  });
+}
+
+// ------------------------------------------------------------------ changements (pendant le match et à la mi-temps)
+function changements(M, k, titre, miTemps = false) {
+  const moi = M.sides[k], lui = M.sides[1 - k];
+  return new Promise(res => {
+    let sortant = null;
+    const draw = () => {
+      const p = openPanel(`<h3>${titre}</h3>
+        ${miTemps ? `<div class="sect">Style (eux : ${STYLES[lui.style].nom})</div>
+        <div class="seg">${CYCLE.map(s => `<button data-s="${s}" class="${moi.style === s ? 'on' : ''}" style="${duel(s, lui.style) > 0 ? 'box-shadow:inset 0 -3px 0 #6fae6a' : duel(s, lui.style) < 0 ? 'box-shadow:inset 0 -3px 0 #c8584a' : ''}">${STYLES[s].court}</button>`).join('')}</div>
+        <p class="muted" style="font-size:13px">Vert : ton style bat le leur. Changer de style change tes 4 attaques. Maîtrise de ${STYLES[moi.style].nom} : ${Math.round(moi.maitrise[moi.style])}.</p>
+        <div class="sect">Orientation</div>
+        <div class="seg">${Object.entries(ORIENTATIONS).map(([o, O]) => `<button data-or="${o}" class="${moi.orientation === o ? 'on' : ''}">${O.nom}</button>`).join('')}</div>` : ''}
+        <div class="sect">Changements (${M.changements[k]}/3)${sortant ? ' · choisis le remplaçant' : ' · touche le joueur qui sort'}</div>
+        ${moi.onze.map(o => { const j = joueur(moi, o.id); return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="mo">${moralIcone(j.moral)}</span><span class="lv">${j.niveau}</span></button>`; }).join('')}
+        ${sortant ? moi.banc.map(id => { const j = joueur(moi, id); return `<button class="pl banc" data-in="${id}"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="lv">${j.niveau}</span></button>`; }).join('') : ''}
+        <div class="row"><button class="btn primary" id="aGo">Reprendre le match</button></div>`, { close: false, keep: true });
+      bind(p, '[data-s]', el => { moi.style = el.dataset.s; sfx.menu(); draw(); });
+      bind(p, '[data-or]', el => { moi.orientation = el.dataset.or; sfx.menu(); draw(); });
+      bind(p, '[data-out]', el => { if (M.changements[k] >= 3) { toast('Plus de changement possible.'); return; } sortant = sortant === el.dataset.out ? null : el.dataset.out; draw(); });
+      bind(p, '[data-in]', el => { if (remplacer(M, k, sortant, el.dataset.in)) { sortant = null; sfx.menu(); } draw(); });
+      tap(p.querySelector('#aGo'), () => { closePanel(); res(); });
+    };
+    draw();
+  });
+}
+
+// ------------------------------------------------------------------ mi-temps
+async function miTemps(G, M, k, adapte) {
+  const moi = M.sides[k], lui = M.sides[1 - k], d = M.score[k] - M.score[1 - k];
+  const ph = phraseStyle(moi.style, lui.style);
+  const i = await choice('Mi-temps · causerie', CAUSERIES, { intro: `<p>Score : <b>${M.score[k]} - ${M.score[1 - k]}</b>. Ils jouent en ${chipStyle(lui.style)}${adapte ? ' <span class="bad">(leur coach vient de changer de plan)</span>' : ''}.</p><p class="${ph.ton === 'bon' ? 'good' : ph.ton === 'mauvais' ? 'bad' : 'muted'}">${ph.txt}</p>` });
+  toast(REACTION[effetCauserie(G, i, d > 0 ? 'gagne' : d < 0 ? 'mene' : 'nul')]);
+  await changements(M, k, 'Consignes pour la seconde période', true);
 }
 
 // ------------------------------------------------------------------ notes

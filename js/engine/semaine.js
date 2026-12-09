@@ -4,7 +4,7 @@ import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
 import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
-import { creerMatch, simulerMatch, noter, jouerTranche } from './match.js';
+import { creerMatch, simulerMatch, noter } from './combat.js';
 
 export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed);
@@ -15,7 +15,7 @@ export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random()
     v: 1, slot, seed, debut: Date.now(), temps: 0, clubId, me,
     semaine: 0, jour: 0, x: 7, y: 22, dir: 'up',
     S, moi: {
-      formation: club.formation, style: club.style, curseurs: { ...STYLES[club.style].ideal },
+      formation: club.formation, style: club.style, orientation: 'equilibre', curseurs: { ...STYLES[club.style].ideal },
       onze, banc: bancAuto(club.joueurs, onze), seances: 0, seanceJour: false, bureauJour: false, faveur: -1,
     },
     scout: {}, flags: {}, fini: false, histo: [], tel: { fils: {}, groupe: -1 },
@@ -95,15 +95,16 @@ export function side(G, i, tactique = null) {
   if (i === G.me) {
     const t = tactique || G.moi;
     const onze = t.onze.map(o => ({ ...o }));
-    return { club, onze, style: t.style, curseurs: { ...t.curseurs }, formation: t.formation, maitrise: club.maitrise, je: club.je,
+    return { club, onze, style: t.style, curseurs: { ...t.curseurs }, formation: t.formation, orientation: t.orientation || 'equilibre', maitrise: club.maitrise, je: club.je,
       banc: bancAuto(club.joueurs, onze, t.banc || []), fatigue: sc.fatigue || 1, ia: false };
   }
   const onze = onzeIA(club);
-  return { club, onze, style: club.style, curseurs: { ...club.curseurs }, formation: club.formation, maitrise: club.maitrise, je: club.je,
+  const orientation = { bloc: 'defensif', contre: 'defensif', pressing: 'offensif', direct: 'offensif' }[club.style] || 'equilibre';
+  return { club, onze, style: club.style, curseurs: { ...club.curseurs }, formation: club.formation, orientation, maitrise: club.maitrise, je: club.je,
     banc: bancAuto(club.joueurs, onze), ia: true, adapte: club.adapte };
 }
 
-// match calculé à partir de la force des équipes (js/engine/match.js), sans visualisation
+// match façon combat de dresseurs (js/engine/combat.js)
 export function preparerMatch(G, rng) {
   const pm = prochainMatch(G);
   const a = side(G, pm.dom ? G.me : pm.adv), b = side(G, pm.dom ? pm.adv : G.me);
@@ -154,7 +155,7 @@ export function cloturerSemaine(G, M, k, notes, rng) {
   const res = [];
   for (const [a, b] of G.S.cal[G.semaine]) {
     if (a === G.me || b === G.me) { res.push({ d: a, e: b, bd: M.score[a === G.me ? k : 1 - k], be: M.score[b === G.me ? k : 1 - k] }); continue; }
-    const m = simulerMatch(side(G, a), side(G, b), rng);
+    const m = simulerMatch(side(G, a), side(G, b), rng, M2 => { iaMiTemps(M2, 0, rng); iaMiTemps(M2, 1, rng); });
     res.push({ d: a, e: b, bd: m.score[0], be: m.score[1] });
     for (const c of [G.S.clubs[a], G.S.clubs[b]]) for (const j of c.joueurs) j.forme = 100;
   }
@@ -175,4 +176,4 @@ export function verdict(G) {
   if (sc.echec?.type === 'place' && r > sc.echec.max) return { fin: true, gagne: false, raison: 'disparition', rang: r };
   return { fin: true, gagne: sc.echec?.type === 'place' ? true : false, raison: 'fin', rang: r };
 }
-export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, jouerTranche, noter, bancAuto };
+export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, noter, bancAuto };

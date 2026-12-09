@@ -75,6 +75,19 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.11 : le match façon combat Pokémon (l'équipe est le Pokémon)
+
+`js/engine/combat.js`. La compo donne à l'équipe trois notes (Attaque, Défense, Vitesse) tirées des qualités des titulaires,
+avec bonus/malus de la formation, de l'orientation (offensif / équilibré / défensif) et du moral. Le style d'équipe est
+l'« élément » : il donne 4 attaques (2 qui font des dégâts, 2 de statut qui montent nos crans ou baissent ceux de l'adversaire)
+et les forces/faiblesses du cycle Possession → Bloc → Direct → Contre → Pressing → Possession (×1,5 / ×0,6 environ).
+Le match = 2 combats de `TOURS` (8) tours. Chaque équipe a une jauge de 100 PV ; l'équipe la plus rapide joue en premier ;
+jauge à 0 = but, et la jauge revient à fond. Mi-temps : causerie, changement de style, d'orientation, remplacements.
+Écran : les deux écussons face à face, cartes avec jauge et crans, menu 2 × 2 des attaques, animation 2D seulement sur un but.
+L'écran tactique montre la carte de l'équipe (style, compo, notes, attaques possibles). Les autres matchs de la journée sont
+simulés par le même moteur (`simulerMatch`). Réglages : `DEGATS` 0,26, `EXPO` 1,3, `EFF` 1,1 (≈ 3 buts/match, Saint-Aubin top 4
+dans 45 % des saisons s'il adapte son style à l'adversaire, 10 % s'il garde toujours le même).
+
 ## v0.10 : moteur de match retiré (en attente d'un nouveau système)
 
 Fred a rejeté les essais de match au tour par tour (v0.8 à jauges, v0.9 autour du porteur du ballon) : tout ce qui concernait
