@@ -1,0 +1,146 @@
+// Écrans de gestion : choix du club, effectif, tactique, classement, scouting.
+import { C, $, tap, esc } from '../ctx.js';
+import { sfx } from '../audio.js';
+import { openPanel, closePanel, bind, whenClosed } from './dialogue.js';
+import { ecusson, dot } from './art.js';
+import { CLUBS, SCENARIOS, JOURS } from '../data.js';
+import { STYLES, CYCLE, FORMATIONS, MORAL, duel, battus, batteurs, onzeAuto, niveauAuPoste, forceEquipe } from '../engine/tactique.js';
+import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario } from '../engine/semaine.js';
+
+const POSTE_ORDRE = { GB: 0, DEF: 1, MIL: 2, ATT: 3 };
+export const formeCouleur = f => f >= 85 ? '#6fae6a' : f >= 65 ? '#c8b040' : '#c8584a';
+export const moralIcone = m => ['😞', '🙁', '😐', '🙂', '😄'][m];
+export function chipStyle(s) { return `<span class="chip" style="background:${STYLES[s].couleur}">${STYLES[s].nom}</span>`; }
+export function styleConnu(G, adv) { return !!G.scout[G.semaine]; }
+
+// ------------------------------------------------------------------ HUD
+export function majHud() {
+  const G = C.G; if (!G) return;
+  const pm = prochainMatch(G);
+  $('hinfo').innerHTML = G.fini ? '<b>Saison terminée</b>'
+    : `<div><b>${JOURS[G.jour]}</b> · Semaine ${G.semaine + 1}/22</div><div><small>Dimanche : ${pm.dom ? '' : '@ '}${esc(pm.club.nom)}</small></div>`
+    + `<div><small>Séances ${G.moi.seances}/${NB_SEANCES}${G.moi.seanceJour ? ' · faite' : ''}${G.moi.bureauJour ? ' · bureau ✓' : ''}</small></div>`;
+}
+
+// ------------------------------------------------------------------ choix du club (le « starter »)
+export function choixClub() {
+  return new Promise(res => {
+    const html = ['staubin', 'montclar', 'tilleuls'].map(id => {
+      const c = CLUBS.find(x => x.id === id), s = SCENARIOS[id];
+      return `<button class="clubc" data-id="${id}">${ecusson(c, 60)}<div><b>${c.nom}</b><i>${s.titre}</i><small>${s.pitch}</small><small style="margin-top:4px"><b style="display:inline;font-size:13px;color:var(--ink)">Objectif :</b> ${s.objectif}</small></div></button>`;
+    }).join('');
+    const p = openPanel(`<h3>Quel club entraîner ?</h3><p class="muted">Une seule saison, 22 matchs. Choisis ton défi.</p><div class="clubs">${html}</div>`, { close: false });
+    bind(p, '.clubc', el => { sfx.menu(); closePanel(); res(el.dataset.id); });
+  });
+}
+
+// ------------------------------------------------------------------ effectif
+function ligneJoueur(j, { sel = false, banc = false, poste = null, extra = '' } = {}) {
+  const prog = j.niveau - j.niveau0, nv = poste ? Math.round(niveauAuPoste(j, poste)) : j.niveau;
+  const hors = poste && poste !== j.poste;
+  return `<button class="pl${sel ? ' sel' : ''}${banc ? ' banc' : ''}" data-id="${j.id}"><span class="po ${poste || j.poste}">${poste || j.poste}</span>`
+    + `<span class="nm">${j.num}. ${esc(j.prenom)} ${esc(j.nom)}<small>${hors ? `<span class="bad">Hors poste (${j.poste})</span> · ` : ''}${j.matchs} m · ${j.buts} b${j.notes.length ? ` · moy. ${(j.notes.reduce((a, b) => a + b, 0) / j.notes.length).toFixed(1)}` : ''}${extra}</small></span>`
+    + `<span class="mo" title="Moral : ${MORAL[j.moral]}">${moralIcone(j.moral)}</span>`
+    + `<span class="fbar" title="Forme ${Math.round(j.forme)} %"><div style="width:${j.forme}%;background:${formeCouleur(j.forme)}"></div></span>`
+    + `<span class="lv"${hors ? ' style="color:#e88a7a"' : ''}>${nv}${prog > 0 ? `<sup>+${prog}</sup>` : ''}</span></button>`;
+}
+export function ecranEffectif() {
+  const club = monClub(C.G), js = club.joueurs.slice().sort((a, b) => POSTE_ORDRE[a.poste] - POSTE_ORDRE[b.poste] || b.niveau - a.niveau);
+  const formeMoy = Math.round(js.reduce((s, j) => s + j.forme, 0) / js.length);
+  openPanel(`<h3>Effectif · ${esc(club.nom)}</h3>
+    <p class="muted" style="font-size:14px">Niveau (progression sur la saison, +3 au maximum), forme, moral. Forme moyenne : <b style="color:${formeCouleur(formeMoy)}">${formeMoy} %</b>. Jeu d'équipe : <b>${Math.round(club.je)}</b>/100.</p>
+    ${js.map(j => ligneJoueur(j)).join('')}`);
+}
+
+// ------------------------------------------------------------------ tactique
+export function estimation(G) {
+  const pm = prochainMatch(G); if (!pm) return null;
+  const club = monClub(G), connu = styleConnu(G);
+  const moi = side(G, G.me), lui = side(G, pm.adv);
+  const fm = forceEquipe({ onze: moi.onze.map(o => ({ j: club.joueurs.find(x => x.id === o.id), poste: o.poste })), style: moi.style, curseurs: moi.curseurs, formation: moi.formation, maitrise: club.maitrise, jeuEquipe: club.je, adverse: connu ? lui.style : null });
+  const fl = forceEquipe({ onze: lui.onze.map(o => ({ j: pm.club.joueurs.find(x => x.id === o.id), poste: o.poste })), style: lui.style, curseurs: lui.curseurs, formation: lui.formation, maitrise: pm.club.maitrise, jeuEquipe: pm.club.je, adverse: connu ? moi.style : null });
+  return { fm, fl, connu, pm };
+}
+export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) {
+  const G = C.G, club = monClub(G), t = G.moi;
+  let sel = null;
+  const pm = prochainMatch(G), connu = styleConnu(G), adv = connu ? pm.club.style : null;
+  const draw = () => {
+    const par = Object.fromEntries(club.joueurs.map(j => [j.id, j]));
+    const pris = new Set(t.onze.map(o => o.id));
+    const banc = club.joueurs.filter(j => !pris.has(j.id)).sort((a, b) => POSTE_ORDRE[a.poste] - POSTE_ORDRE[b.poste] || b.niveau - a.niveau);
+    const est = estimation(G);
+    const pct = est ? Math.round(100 * Math.pow(est.fm.F / est.fl.F, 2.3) / (Math.pow(est.fm.F / est.fl.F, 2.3) + 1)) : 50;
+    const p = openPanel(`<h3>${titre}</h3>
+      <div class="sect">Adversaire</div>
+      <p style="margin:2px">${dot(pm.club)} ${esc(pm.club.nom)} ${pm.dom ? '(à domicile)' : '(à l\'extérieur)'} · style : ${adv ? chipStyle(adv) : '<b>?</b> <small class="muted">(à visionner au bureau)</small>'}</p>
+      <div class="sect">Style de jeu</div>
+      <div class="styles">${CYCLE.map(s => {
+        const m = Math.round(club.maitrise[s]), d = adv ? duel(s, adv) : 0;
+        return `<button class="stc${t.style === s ? ' on' : ''}" data-s="${s}" style="border-left:5px solid ${STYLES[s].couleur}"><b>${STYLES[s].nom}</b>${adv ? (d > 0 ? '<span class="ok">Fort contre eux</span>' : d < 0 ? '<span class="ko">Faible contre eux</span>' : '<span class="muted">Neutre</span>') : `<span class="muted">Bat : ${battus(s).map(x => STYLES[x].court).join(', ')}</span>`}<div class="mt"><div style="width:${m}%"></div></div><small class="muted">Maîtrise ${m}</small></button>`;
+      }).join('')}<div class="stc" style="font-size:12px"><span class="muted">Chaque style bat les deux suivants :<br>POS → BLO → DIR → CON → PRE → POS</span></div></div>
+      <div class="sect">Curseurs <small>(idéal ${STYLES[t.style].nom} : largeur ${STYLES[t.style].ideal.largeur}, pressing ${STYLES[t.style].ideal.pressing}, bloc ${STYLES[t.style].ideal.bloc})</small></div>
+      ${[['largeur', 'Largeur'], ['pressing', 'Pressing'], ['bloc', 'Hauteur du bloc']].map(([k, n]) => `<div class="cur"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button data-c="${k}" data-v="${v}" class="${t.curseurs[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
+      <div class="sect">Formation</div>
+      <div class="seg">${Object.keys(FORMATIONS).map(f => `<button data-f="${f}" class="${t.formation === f ? 'on' : ''}">${f}</button>`).join('')}</div>
+      <div class="force"><div class="f">${est ? Math.round(est.fm.F) : '-'}</div><small>Force estimée de ton équipe${est ? ` contre <b>${Math.round(est.fl.F)}</b> pour ${esc(pm.club.court)}${connu ? '' : ' (sans compter les styles)'}.<br>Domination attendue : <b>${pct} %</b>. Bonus : style ${fmt(est.fm.b.style)}, collectif ${fmt(est.fm.b.equipe)}, curseurs ${fmt(est.fm.b.curseurs)}, formation ${fmt(est.fm.b.formation)}, moral ${fmt(est.fm.b.moral)}` : ''}</small></div>
+      <div class="sect" style="display:flex;justify-content:space-between;align-items:center">Onze de départ <button class="btn small" id="tAuto">Onze automatique</button></div>
+      <p class="muted" style="font-size:13px;margin:0 2px 6px">Touche un titulaire puis un remplaçant pour les échanger.</p>
+      ${t.onze.slice().sort((a, b) => POSTE_ORDRE[a.poste] - POSTE_ORDRE[b.poste]).map(o => ligneJoueur(par[o.id], { sel: sel === o.id, poste: o.poste })).join('')}
+      <div class="sect">Remplaçants</div>
+      ${banc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id })).join('')}
+      ${bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''}`, { keep: true, close: !bouton });
+    bind(p, '[data-s]', el => { t.style = el.dataset.s; sfx.menu(); draw(); });
+    bind(p, '[data-c]', el => { t.curseurs[el.dataset.c] = +el.dataset.v; sfx.menu(); draw(); });
+    bind(p, '[data-f]', el => { t.formation = el.dataset.f; t.onze = onzeAuto(club.joueurs, t.formation); sfx.menu(); draw(); });
+    tap(p.querySelector('#tAuto'), () => { t.onze = onzeAuto(club.joueurs, t.formation); sfx.menu(); draw(); });
+    bind(p, '.pl', el => {
+      const id = el.dataset.id, estTit = t.onze.some(o => o.id === id);
+      if (!sel) { sel = id; draw(); return; }
+      if (sel === id) { sel = null; draw(); return; }
+      const selTit = t.onze.some(o => o.id === sel);
+      if (selTit && !estTit) t.onze.find(o => o.id === sel).id = id;
+      else if (!selTit && estTit) t.onze.find(o => o.id === id).id = sel;
+      else if (selTit && estTit) { const a = t.onze.find(o => o.id === sel), b = t.onze.find(o => o.id === id); [a.id, b.id] = [b.id, a.id]; }
+      sel = null; sfx.menu(); draw();
+    });
+    const go = p.querySelector('#tGo'); if (go) tap(go, () => { sfx.menu(); closePanel(); });
+  };
+  draw();
+  await whenClosed();
+}
+const fmt = x => `<span class="${x > 0.001 ? 'good' : x < -0.001 ? 'bad' : 'muted'}">${x >= 0 ? '+' : ''}${Math.round(x * 100)} %</span>`;
+
+// ------------------------------------------------------------------ classement et calendrier
+export function ecranClassement(onglet = 'cl') {
+  const G = C.G, S = G.S, cl = classement(S), sc = scenario(G);
+  const zone = sc.echec?.max || 1;
+  const tab = `<div class="seg" style="margin-bottom:8px"><button data-o="cl" class="${onglet === 'cl' ? 'on' : ''}">Classement</button><button data-o="cal" class="${onglet === 'cal' ? 'on' : ''}">Calendrier</button></div>`;
+  let body;
+  if (onglet === 'cl') {
+    body = `<table class="tbl"><tr><th>#</th><th>Club</th><th>J</th><th>G-N-P</th><th>Diff</th><th>Pts</th></tr>${cl.map((r, k) => `<tr class="${r.i === G.me ? 'me' : ''}${k < zone ? ' zone4' : ''}"><td>${k + 1}</td><td>${dot(S.clubs[r.i])} ${esc(r.nom)}</td><td>${r.j}</td><td>${r.g}-${r.n}-${r.p}</td><td>${r.bp - r.bc > 0 ? '+' : ''}${r.bp - r.bc}</td><td><b>${r.pts}</b></td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:13px">Objectif : ${sc.objectif}</p>`;
+  } else {
+    body = S.cal.map((j, w) => {
+      const m = j.find(([a, b]) => a === G.me || b === G.me), dom = m[0] === G.me, adv = S.clubs[dom ? m[1] : m[0]];
+      const r = S.resultats[w]?.find(x => x.d === m[0] && x.e === m[1]);
+      let sc = '';
+      if (r) { const a = dom ? r.bd : r.be, b = dom ? r.be : r.bd; sc = `<b class="${a > b ? 'good' : a < b ? 'bad' : ''}">${a}-${b}</b>`; }
+      return `<div class="pl${w === G.semaine ? ' sel' : ''}" style="cursor:default"><span style="width:28px" class="muted">J${w + 1}</span><span class="nm">${dom ? '' : '@ '}${dot(adv)} ${esc(adv.nom)}</span>${sc}</div>`;
+    }).join('');
+  }
+  const p = openPanel(`<h3>Championnat</h3>${tab}${body}`, { keep: true });
+  bind(p, '[data-o]', el => ecranClassement(el.dataset.o));
+}
+
+// ------------------------------------------------------------------ scouting (bureau du coach)
+export function rapportScouting(G) {
+  const pm = prochainMatch(G), c = pm.club, s = c.style;
+  const top = c.joueurs.slice().sort((a, b) => b.niveau - a.niveau)[0];
+  const niv = Math.round(c.joueurs.reduce((x, j) => x + j.niveau, 0) / c.joueurs.length);
+  return [
+    `Tu passes la vidéo de leur dernier match. ${esc(c.nom)} joue en <b>${STYLES[s].nom}</b> (${c.formation}).`,
+    `${STYLES[s].desc} Ils sont <span class="bad">faibles contre ${batteurs(s).map(x => STYLES[x].nom).join(' et ')}</span>, et <span class="good">forts contre ${battus(s).map(x => STYLES[x].nom).join(' et ')}</span>.`,
+    `Niveau moyen de l'effectif : environ <b>${niv}</b>. Joueur clé : ${esc(top.prenom)} ${esc(top.nom)} (${top.poste}, ${top.niveau}).${c.adapte ? ' Leur coach a l\'habitude de changer de plan à la mi-temps.' : ''}`,
+  ];
+}

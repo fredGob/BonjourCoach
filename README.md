@@ -1,1 +1,42 @@
-# BonjourCoach
+# Bonjour Coach
+
+Une saison dans la peau du coach d'un club de district français, jouable sur téléphone comme une appli installée (même base technique que Brumes : HTML, CSS et JavaScript sans dépendance, dessins faits par le code, hors ligne).
+
+**Jalon 1 (prototype)** : choix du club, balade dans le complexe, une saison complète de 22 journées avec séances, scouting, tactique et matchs.
+
+Spec complète : document « Spec — Coach de district, jeu de football mobile » (Claude Docs).
+
+## Contenu du jalon 1
+
+- 3 clubs et 3 scénarios au départ : FC Saint-Aubin (le club en sursis, top 4 sinon disparition), Olympique Montclar (le président mégalo, top 2 à la 11e journée sinon renvoi), AS Les Tilleuls (l'équipe de copains, fatigue plus rapide).
+- Championnat de 12 clubs, 22 journées aller-retour, 16 joueurs par club (poste, niveau, forme, moral).
+- Le complexe vu de dessus : terrain d'entraînement (Momo, l'adjoint), vestiaire (joueurs), bureau du coach (tableau tactique, écran vidéo, bureau), bureau du président, tableau d'affichage, parking.
+- 5 styles en cycle, chacun bat les deux suivants : Possession → Bloc bas → Jeu direct → Contre-attaque → Pressing haut → Possession. Maîtrise par style, jeu d'équipe, 3 curseurs, 5 formations.
+- Semaine lundi-samedi : 3 séances maximum, 1 action de bureau par jour (scouting ou président), discussions libres. Fatigue : une séance coûte 10 (normale) ou 18 (intense) de forme, on en récupère 9 par jour.
+- 2 mini-jeux d'entraînement de 30 secondes : Toro (Possession, Jeu d'équipe ; version rapide pour Contre-attaque et Jeu direct) et Chasse au ballon (Pressing haut, Bloc bas). Ou « Momo dirige » : 2 étoiles d'office.
+- Progression individuelle plafonnée à +3 points de niveau sur la saison.
+- Match en vue de dessus accéléré (×1, ×2, ×4) : causerie, mi-temps (style adverse révélé, causerie, style, curseurs, changements), moment clé à la 65e, notes de 3 à 10 et homme du match.
+- 3 emplacements de sauvegarde (IndexedDB).
+
+## Organisation du code
+
+| Dossier | Contenu |
+|---|---|
+| `js/data.js` | **Les données à modifier** : clubs, niveaux, styles de départ, scénarios, textes des présidents, noms, répliques. |
+| `js/engine/` | Règles pures, sans affichage : `tactique.js` (styles, force), `match.js` (simulation par tranches de 5 minutes), `saison.js` (effectifs, calendrier, classement, progression), `semaine.js` (déroulé d'une partie). |
+| `js/ui/` | Écrans : complexe (`world.js`), menus (`menus.js`), mini-jeux (`training.js`), match (`match-ui.js`), dialogues (`dialogue.js`), dessins (`art.js`). |
+| `tools/simule.mjs` | Équilibrage : simule des saisons entières avec un coach automatique. |
+| `tests/` | Tests du moteur (Node) et parcours téléphone (Playwright). |
+
+## Tester, étape par étape
+
+1. Tests du moteur : `npm test`
+2. Lancer le jeu : `npx http-server -p 8091 -c-1 .` puis ouvrir http://localhost:8091 (ou l'adresse IP du PC depuis le téléphone, sur le même Wi-Fi).
+3. Parcours complet en émulation téléphone (serveur lancé, Playwright installé) : `node tests/e2e.mjs`
+4. Équilibrage : `node tools/simule.mjs staubin contre 100 2` (club, stratégie `fixe` / `hasard` / `contre`, nombre de saisons, étoiles par séance).
+
+Résultats actuels (100 saisons, coach automatique qui choisit le style qui bat l'adversaire, 2 étoiles par séance) : Saint-Aubin finit 5e en moyenne, top 4 dans 42 % des saisons, champion dans 11 %. Sans adapter son style : 10e en moyenne.
+
+## Mettre en ligne chez Hostinger
+
+Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
