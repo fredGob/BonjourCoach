@@ -132,12 +132,14 @@ export function cloturerSemaine(G, M, k, notes, rng) {
       j.matchs++; j.sansJouer = 0;
       const st = M.stats[j.id]; j.buts += st.buts; j.passes += st.passes;
       if (notes[j.id] != null) j.notes.push(notes[j.id]);
+      j.dernier = { semaine: G.semaine, joue: true, buts: st.buts, note: notes[j.id] ?? null, titulaire: !st.entre };
       gagnerXp(j, 3);
       const titulaire = st.entre === 0 || st.entre == null;
       if (!titulaire) j.forme = Math.max(5, j.forme - 8);
       j.moral = Math.max(0, Math.min(4, j.moral + (diff > 0 ? 1 : diff < 0 ? -1 : 0)));
     } else {
       if (j.promesse === G.semaine) j.moral = Math.max(0, j.moral - 2); // promesse non tenue
+      j.dernier = { semaine: G.semaine, joue: false, convoque: convoques.has(j.id) };
       j.sansJouer++;
       if (!convoques.has(j.id)) { j.nonConvoque = G.semaine; j.moral = Math.max(0, j.moral - 1); } // pas dans le groupe : déçu
       else if (j.sansJouer % 2 === 0) j.moral = Math.max(0, j.moral - 1); // sur le banc sans entrer

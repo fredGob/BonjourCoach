@@ -46,6 +46,12 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 - Faire défiler une liste au doigt ne sélectionne plus rien (`tap` dans `js/ctx.js` ignore un doigt qui a glissé de plus de 10 px).
 - Dialogues IA : contexte plus juste (avant la 1re journée, l'IA ne parle ni de résultats ni de forme du moment), résultats récents, dernière séance, souvenirs des 3 dernières discussions avec le coach. Les répliques IA sont marquées ✦.
 
+## Version 0.6 : banque de répliques
+
+- `js/data/repliques.js` : 29 scènes de joueurs (avant-saison, après victoire/défaite/nul, but marqué, bonne ou mauvaise note, remplaçant pas entré, non convoqué, série, fatigue, promesse tenue ou rompue, vie à côté, coéquipier, fin de saison…), chacune avec des variantes par caractère (chambreur, réservé, leader, rouspéteur) et 2 ou 3 réponses du coach avec leur effet. Plus les répliques du président (par club) et de Josiane.
+- `js/ia/banque.js` choisit la scène la plus précise pour la situation et évite de répéter les 6 dernières vues par le joueur. C'est le dialogue par défaut ; l'IA prend le relais quand elle répond (✦).
+- Pour ajouter une scène : copier un bloc dans `SCENES`, choisir ses étiquettes `si` (liste dans `etiquettes()`), écrire les variantes. `npm test` vérifie qu'aucun joker `{…}` n'est oublié.
+
 ## Organisation du code
 
 | Dossier | Contenu |

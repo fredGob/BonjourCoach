@@ -9,6 +9,7 @@ import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
 import * as Parole from '../ia/parole.js';
 import { iaActive } from '../ia/ia.js';
+import { sceneJoueur } from '../ia/banque.js';
 
 export const SMS = {
   fatigue: ['Coach, je suis cuit 😮‍💨 Grosse journée au boulot, j\'ai plus de jambes.', 'J\'ai les cuisses en béton depuis la dernière séance…'],
@@ -57,7 +58,7 @@ export function recevoir(G, rng) {
   if (G.jour === 0) {
     // les joueurs écartés dimanche viennent demander des comptes
     const ecartes = club.joueurs.filter(j => j.nonConvoque === G.semaine - 1).sort((a, b) => a.moral - b.moral).slice(0, 2);
-    for (const j of ecartes) { const f = filJoueur(G, j); poster(G, f, 'eux', rng.pick(SMS.nonConvoque)).attente = 'nonConvoque'; f.rep = 'nonConvoque'; f.ia = null; }
+    for (const j of ecartes) messageBanque(G, j, 'nonConvoque', rng);
   }
   if (G.jour === 5) {
     const gr = fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe');
@@ -72,16 +73,17 @@ export function recevoir(G, rng) {
     let j, cas;
     if (tristes.length && rng.chance(0.5)) { j = rng.pick(tristes); cas = 'inquiet'; }
     else if (fatigues.length && rng.chance(0.5)) { j = rng.pick(fatigues); cas = 'fatigue'; }
-    else { j = rng.pick(club.joueurs); cas = rng.chance(0.4) ? 'rumeur' : rng.chance(0.6) ? 'retard' : 'content'; }
+    else { j = rng.pick(club.joueurs); cas = rng.chance(0.2) ? 'rumeur' : rng.chance(0.25) ? 'retard' : 'libre'; }
     if (deja.has(j.id)) continue; deja.add(j.id);
-    const f = filJoueur(G, j);
-    let m;
-    if (cas === 'rumeur') { const s = rng.chance(0.7) ? pm.club.style : rng.pick(CYCLE); m = poster(G, f, 'eux', SMS.rumeur(`<b>${STYLES[s].nom}</b>`)); }
-    else m = poster(G, f, 'eux', rng.pick(SMS[cas]));
-    m.attente = cas; // l'IA réécrira ce message à l'ouverture (sinon on garde le texte écrit)
-    f.rep = cas; f.ia = null;
+    messageBanque(G, j, cas, rng);
   }
   return nonLus(G) - avant;
+}
+// message tiré de la banque (avec ses réponses) ; l'IA pourra le réécrire à l'ouverture
+function messageBanque(G, j, cas, rng) {
+  const f = filJoueur(G, j), sc = sceneJoueur(G, j, 'sms', rng, cas);
+  const m = poster(G, f, 'eux', esc(sc.replique));
+  m.attente = cas; f.rep = cas; f.ia = { jour: tampon(G), options: sc.options };
 }
 export function notifier(nb) {
   if (!nb) return;
@@ -168,8 +170,8 @@ function lancerIA(G, f, j) {
   if (cas === 'initiative' && j.parle === G.semaine) return false;
   iaEnCours = f.id;
   Parole.echange(G, j, 'sms', cas, C.rng).then(r => {
-    if (r) { if (cas !== 'initiative') m.t = esc(r.replique); f.ia = { jour: tampon(G), options: r.options }; }
-    else f.iaEchec = tampon(G);
+    if (r) { if (cas !== 'initiative') m.t = esc(r.replique); f.ia = { jour: tampon(G), options: r.options, ia: true }; }
+    else { f.iaEchec = tampon(G); if (cas === 'initiative') f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options }; }
     if (m) delete m.attente;
   }).finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
   return true;
@@ -179,7 +181,11 @@ function conversation(id) {
   const G = C.G, club = S.monClub(G), f = G.tel.fils[id];
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
-  const ecrit = j && !(f.ia && f.ia.jour === tampon(G)) && (iaEnCours === f.id || lancerIA(G, f, j));
+  const enAttente = f.msgs[f.msgs.length - 1]?.attente, optionsDuJour = f.ia && f.ia.jour === tampon(G);
+  let ecrit = j && (enAttente || !optionsDuJour) && (iaEnCours === f.id || lancerIA(G, f, j));
+  // sans IA : options de la banque (message du matin) ou ouverture par le coach
+  if (j && !ecrit && enAttente) delete f.msgs[f.msgs.length - 1].attente;
+  if (j && !ecrit && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
   let reps = reponses(G, f);
   if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
   if (ecrit) reps = [];
