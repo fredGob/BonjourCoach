@@ -75,6 +75,12 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.13.1 : plus de coups énormes
+
+Fred prenait 43 PV sur un Ballon long dans un match équilibré. Puissances resserrées : simple 45 à 100 %, moyenne 55 à 80 %,
+forte 65 à 60 % ; un coup enlève au plus 25 PV (`PLAFOND`) ; éclair de génie ×1,25 ; `DEGATS` 0,34.
+Coups habituels : 14 à 24 PV. ≈ 2 buts par match équilibré, Saint-Aubin top 4 dans 50 % des saisons bien coachées.
+
 ## v0.13 : terrain horizontal avec pions
 
 `js/ui/terrain-match.js` : terrain horizontal aux vraies proportions (105 × 68, tracé à l'échelle) sur toute la largeur de l'écran,

@@ -14,38 +14,39 @@ import { qualites } from './qualites.js';
 export const TOURS = 8;              // tours par mi-temps (à affiner avec Fred)
 export const PV_MAX = 100;
 const env = globalThis.process?.env || {};
-const DEGATS = +env.BC_DEG || 0.40;  // échelle des dégâts (réglée avec tools/simule.mjs)
+const DEGATS = +env.BC_DEG || 0.34;
+const PLAFOND = +env.BC_PLAF || 25;   // dégâts maximum d'un coup  // échelle des dégâts (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
 
 // 4 attaques par style. p : puissance (dégâts) ; prec : précision ; effet : statut (crans de statistique, soin…)
 export const ATTAQUES = {
   possession: [
-    { id: 'uneDeux', nom: 'Une-deux', p: 40, prec: 1, desc: 'Jeu court, sûr.' },
-    { id: 'entreLignes', nom: 'Jeu entre les lignes', p: 60, prec: 0.7, desc: 'La passe qui casse les lignes.' },
+    { id: 'uneDeux', nom: 'Une-deux', p: 45, prec: 1, desc: 'Jeu court, sûr.' },
+    { id: 'entreLignes', nom: 'Jeu entre les lignes', p: 55, prec: 0.8, desc: 'La passe qui casse les lignes.' },
     { id: 'tourner', nom: 'Faire tourner', p: 0, prec: 1, effet: { cible: 'eux', vit: -1, def: -1 }, desc: 'Ils courent après le ballon : leur Vitesse et leur Défense baissent.' },
     { id: 'temporiser', nom: 'Temporiser', p: 0, prec: 1, effet: { soin: 15, cible: 'nous', def: 1 }, desc: 'On garde le ballon et on souffle : +15 PV et notre Défense monte.' },
   ],
   bloc: [
-    { id: 'relance', nom: 'Relance longue', p: 40, prec: 1, desc: 'On se dégage proprement.' },
-    { id: 'cpa', nom: 'Coup de pied arrêté', p: 60, prec: 0.7, desc: 'La combinaison travaillée à l\'entraînement.' },
+    { id: 'relance', nom: 'Relance longue', p: 45, prec: 1, desc: 'On se dégage proprement.' },
+    { id: 'cpa', nom: 'Coup de pied arrêté', p: 55, prec: 0.8, desc: 'La combinaison travaillée à l\'entraînement.' },
     { id: 'compact', nom: 'Bloc compact', p: 0, prec: 1, effet: { cible: 'nous', def: 2 }, desc: 'On ferme tout : notre Défense monte de 2 crans.' },
     { id: 'casser', nom: 'Casser le rythme', p: 0, prec: 1, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Fautes malines, jeu haché : leur Attaque et leur Vitesse baissent.' },
   ],
   direct: [
-    { id: 'deuxieme', nom: 'Deuxième ballon', p: 40, prec: 1, desc: 'On gagne la seconde balle.' },
-    { id: 'balLong', nom: 'Ballon long', p: 85, prec: 0.5, desc: 'Par-dessus tout le monde : très fort, mais raté une fois sur deux.' },
+    { id: 'deuxieme', nom: 'Deuxième ballon', p: 45, prec: 1, desc: 'On gagne la seconde balle.' },
+    { id: 'balLong', nom: 'Ballon long', p: 65, prec: 0.6, desc: 'Par-dessus tout le monde : plus fort, mais plus souvent raté.' },
     { id: 'impact', nom: 'Impact physique', p: 0, prec: 1, effet: { cible: 'eux', def: -2 }, desc: 'On rentre dans les duels : leur Défense baisse de 2 crans.' },
     { id: 'jouerVite', nom: 'Jouer vite', p: 0, prec: 1, effet: { cible: 'nous', vit: 2 }, desc: 'Touches rapides, coups francs vite joués : notre Vitesse monte de 2 crans.' },
   ],
   contre: [
-    { id: 'recup', nom: 'Récupération', p: 40, prec: 1, desc: 'On vole le ballon et on part.' },
-    { id: 'eclair', nom: 'Contre éclair', p: 85, prec: 0.5, desc: 'Trois passes, but : très fort, mais raté une fois sur deux.' },
+    { id: 'recup', nom: 'Récupération', p: 45, prec: 1, desc: 'On vole le ballon et on part.' },
+    { id: 'eclair', nom: 'Contre éclair', p: 65, prec: 0.6, desc: 'Trois passes, but : plus fort, mais plus souvent raté.' },
     { id: 'laisserVenir', nom: 'Laisser venir', p: 0, prec: 1, effet: { cible: 'nous', att: 2 }, desc: 'On attend le bon moment : notre Attaque monte de 2 crans.' },
     { id: 'repli', nom: 'Repli express', p: 0, prec: 1, effet: { cible: 'nous', def: 1, vit: 1 }, desc: 'Tout le monde derrière le ballon : notre Défense et notre Vitesse montent.' },
   ],
   pressing: [
     { id: 'pressing', nom: 'Pressing haut', p: 45, prec: 1, effet: { cible: 'eux', vit: -1, chance: 0.3 }, desc: 'On étouffe la relance. 30 % de chance de baisser leur Vitesse.' },
-    { id: 'contrePressing', nom: 'Contre-pressing', p: 60, prec: 0.7, desc: 'Ballon perdu, ballon repris dans la foulée.' },
+    { id: 'contrePressing', nom: 'Contre-pressing', p: 55, prec: 0.8, desc: 'Ballon perdu, ballon repris dans la foulée.' },
     { id: 'harceler', nom: 'Harceler', p: 0, prec: 1, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Leur Attaque et leur Vitesse baissent.' },
     { id: 'intensite', nom: 'Intensité', p: 0, prec: 1, effet: { cible: 'nous', vit: 1, att: 1 }, desc: 'On accélère : notre Vitesse et notre Attaque montent.' },
   ],
@@ -214,8 +215,8 @@ function agir(M, k, a, out) {
   fatiguer(M, k, a);
   if (!ok) { ev.rate = true; return; }
   if (a.p) {
-    ev.genie = rng.chance(0.08);                    // éclair de génie : dégâts ×1,5
-    const dg = Math.min(50, Math.max(1, Math.round(degatsMoyens(M, k, a) * (0.85 + 0.3 * rng.next()) * (ev.genie ? 1.5 : 1)))); // au plus une demi-jauge par coup
+    ev.genie = rng.chance(0.08);                    // éclair de génie : dégâts ×1,25
+    const dg = Math.min(PLAFOND, Math.max(1, Math.round(degatsMoyens(M, k, a) * (0.85 + 0.3 * rng.next()) * (ev.genie ? 1.25 : 1)))); // un coup n'enlève jamais plus de PLAFOND PV
     ev.degats = dg; ev.eff = efficacite(M.sides[k].style, M.sides[d].style);
     M.pv[d] = Math.max(0, M.pv[d] - dg);
     if (M.pv[d] === 0) but(M, k, min, out);
