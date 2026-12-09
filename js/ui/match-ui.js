@@ -45,6 +45,15 @@ export async function jourDeMatch() {
   return { M, k, rangAvant };
 }
 
+// match rapide (débogage, depuis l'écran titre) : compo, puis le combat, puis les notes. Rien n'est enregistré.
+export async function matchRapide(G) {
+  await ecranTactique({ titre: 'Match rapide', bouton: 'Lancer le match' });
+  const { M, k } = preparerMatch(G, C.rng);
+  await combat(G, M, k, true);
+  await ecranNotes(G, M, k, noter(M, C.rng));
+  $('match').classList.remove('on');
+}
+
 const NOM_STAT = { att: 'Attaque', def: 'Défense', vit: 'Vitesse' };
 const couleurPV = v => v > 55 ? '#6fae6a' : v > 25 ? '#d8b040' : '#c8584a';
 const rapide = { on: false };

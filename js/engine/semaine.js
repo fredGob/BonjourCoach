@@ -21,6 +21,23 @@ export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random()
     scout: {}, flags: {}, fini: false, histo: [], tel: { fils: {}, groupe: -1 },
   };
 }
+// partie jetable pour un match rapide : un club jouable contre le club de niveau le plus proche,
+// niveaux alignés, moral neutre (2) et forme pleine des deux côtés, styles connus.
+export function partieMatchRapide(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
+  const rng = makeRng(seed), id = rng.pick(['staubin', 'montclar', 'tilleuls']);
+  const G = nouvellePartie(0, id, seed), moi = G.S.clubs[G.me];
+  // niveau d'un club = moyenne de ses 11 meilleurs joueurs
+  const niv = c => c.joueurs.map(j => j.niveau).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11;
+  const nm = niv(moi), autres = G.S.clubs.map((c, i) => ({ c, i, e: Math.abs(niv(c) - nm) })).filter(x => x.i !== G.me && x.c.style !== moi.style);
+  const ecart = Math.min(...autres.map(x => x.e));
+  const { c: adv, i: ia } = rng.pick(autres.filter(x => x.e - ecart < 1));
+  const d = Math.round(nm - niv(adv));
+  for (const j of adv.joueurs) { j.niveau += d; j.niveau0 += d; }
+  for (const c of [moi, adv]) for (const j of c.joueurs) { j.moral = 2; j.forme = 100; }
+  G.S.cal = [[rng.chance(0.5) ? [G.me, ia] : [ia, G.me]]];
+  G.scout[0] = true; G.debug = true;
+  return G;
+}
 export const monClub = G => G.S.clubs[G.me];
 export const scenario = G => SCENARIOS[G.clubId];
 

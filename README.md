@@ -75,6 +75,12 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.11.1 : match rapide (débogage)
+
+Bouton « Match rapide » sur l'écran titre : un des 3 clubs jouables contre le club de niveau le plus proche (style différent),
+niveaux alignés, moral neutre et forme pleine des deux côtés, styles connus. Compo, combat, notes, puis retour au titre ; rien n'est
+enregistré (`partieMatchRapide` dans `js/engine/semaine.js`, `matchRapide` dans `js/ui/match-ui.js`).
+
 ## v0.11 : le match façon combat Pokémon (l'équipe est le Pokémon)
 
 `js/engine/combat.js`. La compo donne à l'équipe trois notes (Attaque, Défense, Vitesse) tirées des qualités des titulaires,

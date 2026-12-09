@@ -11,14 +11,14 @@ import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
 import { jouerMiniJeu } from './ui/training.js';
 import * as Tel from './ui/telephone.js';
-import { jourDeMatch } from './ui/match-ui.js';
+import { jourDeMatch, matchRapide } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
 import { ecusson, lookJoueur } from './ui/art.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.11';
+export const VERSION = '0.11.1';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -69,7 +69,7 @@ function parleur(nom) {
 dlgHooks.parleur = nom => W.setFocus(parleur(nom));
 
 let saveTm = null;
-function persist(now = false) { if (!C.G) return; clearTimeout(saveTm); if (now) return saveSlot(C.G); saveTm = setTimeout(() => saveSlot(C.G), 300); }
+function persist(now = false) { if (!C.G || C.G.debug) return; clearTimeout(saveTm); if (now) return saveSlot(C.G); saveTm = setTimeout(() => saveSlot(C.G), 300); }
 
 // ------------------------------------------------------------------ interactions
 W.hooks.pnj = pnj;
@@ -256,6 +256,11 @@ async function showTitle() {
     }
     box.appendChild(b);
   });
+  const mr = document.createElement('button');
+  mr.className = 'btn slot';
+  mr.innerHTML = '<span>Match rapide</span><small>Débogage · deux équipes de même niveau, moral neutre</small>';
+  tap(mr, () => lancerMatchRapide());
+  box.appendChild(mr);
   const ia = document.createElement('button');
   ia.className = 'btn small'; ia.style.alignSelf = 'center';
   const lib = () => { ia.textContent = `Dialogues écrits par une IA : ${IA.iaActive() ? 'oui' : 'non'}`; };
@@ -267,6 +272,12 @@ function slotMenu(n, g) {
   const p = openPanel(`<h3>Partie ${n}</h3><div class="col"><button class="btn primary" id="sGo">Continuer</button><button class="btn danger" id="sDel">Effacer cette partie</button></div>`);
   tap(p.querySelector('#sGo'), () => { closePanel(); startGame(g); });
   tap(p.querySelector('#sDel'), async () => { if (await confirmBox('Effacer définitivement cette partie ?', 'Effacer', 'Annuler')) { await deleteSlot(n); closeAll(); showTitle(); } });
+}
+async function lancerMatchRapide() {
+  const prec = C.G;
+  C.G = S.partieMatchRapide(); C.busy = true;
+  $('title').classList.remove('on');
+  try { await matchRapide(C.G); } finally { C.G = prec; C.busy = false; closeAll(); showTitle(); }
 }
 async function newGame(slot) {
   $('title').classList.remove('on');
