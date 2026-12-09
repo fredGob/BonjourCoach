@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.11.2 : attaques fortes = souvent ratées
+
+Retour de Fred : l'adversaire enlevait ~25 PV à chaque Ballon long, sans jamais rater, malgré « peu efficace ».
+Précisions revues pour que le gain moyen soit le même : attaque simple 40 à 100 %, moyenne 60 à 70 %, très forte 85 à 50 %.
+Crans à ±15 % (au lieu de 25 %), un coup enlève au plus 50 PV, hasard resserré (×0,85 à ×1,15), éclair de génie 8 %.
+Efficacité ×1,15 / ×0,87, `DEGATS` 0,34 : ≈ 2,5-3 buts/match ; Saint-Aubin top 4 dans 70 % des saisons en contrant chaque
+adversaire, 20 % avec un style fixe.
+
 ## v0.11.1 : match rapide (débogage)
 
 Bouton « Match rapide » sur l'écran titre : un des 3 clubs jouables contre le club de niveau le plus proche (style différent),
