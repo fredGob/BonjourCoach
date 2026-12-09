@@ -7,6 +7,7 @@ import { CLUBS, SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, FORMATIONS, MORAL, duel, battus, batteurs, onzeAuto, niveauAuPoste, forceEquipe } from '../engine/tactique.js';
 import { bancAuto, NB_REMPLACANTS } from '../engine/saison.js';
 import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario } from '../engine/semaine.js';
+import { ficheJoueur } from './fiche.js';
 
 const POSTE_ORDRE = { GB: 0, DEF: 1, MIL: 2, ATT: 3 };
 export const formeCouleur = f => f >= 85 ? '#6fae6a' : f >= 65 ? '#c8b040' : '#c8584a';
@@ -52,7 +53,9 @@ export function ecranEffectif() {
   const formeMoy = Math.round(js.reduce((s, j) => s + j.forme, 0) / js.length);
   openPanel(`<h3>Effectif · ${esc(club.nom)}</h3>
     <p class="muted" style="font-size:14px">Niveau (progression sur la saison, +3 au maximum), forme, moral. Forme moyenne : <b style="color:${formeCouleur(formeMoy)}">${formeMoy} %</b>. Jeu d'équipe : <b>${Math.round(club.je)}</b>/100.</p>
+    <p class="muted" style="font-size:13px;margin:0 2px 6px">Touche un joueur pour ouvrir sa fiche.</p>
     ${js.map(j => ligneJoueur(j)).join('')}`);
+  bind($('panel'), '.pl', el => ficheJoueur(el.dataset.id));
 }
 
 // ------------------------------------------------------------------ tactique
@@ -117,7 +120,7 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
       ${[['largeur', 'Largeur'], ['pressing', 'Pressing'], ['bloc', 'Hauteur du bloc']].map(([k, n]) => `<div class="cur"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button data-c="${k}" data-v="${v}" class="${t.curseurs[k] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
       <div class="force"><div class="f">${est ? Math.round(est.fm.F) : '-'}</div><small>Bonus : style ${est ? fmt(est.fm.b.style) : ''}, collectif ${est ? fmt(est.fm.b.equipe) : ''}, curseurs ${est ? fmt(est.fm.b.curseurs) : ''}, formation ${est ? fmt(est.fm.b.formation) : ''}, moral ${est ? fmt(est.fm.b.moral) : ''}${connu ? '' : '<br>(le bonus de style ne compte qu\'une fois l\'adversaire visionné)'}</small></div>`;
     }
-    const bandeau = sel ? `<div class="tsel"><span><b>${esc(nomCourt(par[sel]))}</b> sélectionné : touche le joueur à échanger.</span><button class="btn small" id="tAnn">Annuler</button></div>` : '';
+    const bandeau = sel ? `<div class="tsel"><span><b>${esc(nomCourt(par[sel]))}</b> sélectionné : touche le joueur à échanger.</span><button class="btn small" id="tFiche">Fiche</button><button class="btn small" id="tAnn">Annuler</button></div>` : '';
     const p = openPanel(entete + corps + bandeau + (bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''), { keep: true, close: !bouton });
     bind(p, '[data-o]', el => { ongletTactique = el.dataset.o; sel = null; sfx.menu(); draw(); });
     bind(p, '[data-s]', el => { t.style = el.dataset.s; sfx.menu(); draw(); });
@@ -125,6 +128,7 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
     bind(p, '[data-f]', el => { t.formation = el.dataset.f; t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze, t.banc); sel = null; sfx.menu(); draw(); });
     const auto = p.querySelector('#tAuto'); if (auto) tap(auto, () => { t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze); sel = null; sfx.menu(); draw(); });
     const ann = p.querySelector('#tAnn'); if (ann) tap(ann, () => { sel = null; sfx.menu(); draw(); });
+    const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(sel));
     bind(p, '.pion, .pl', el => {
       const id = el.dataset.id;
       if (!sel || sel === id) { sel = sel === id ? null : id; sfx.menu(); draw(); return; }

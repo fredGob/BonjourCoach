@@ -87,3 +87,9 @@ par `node tools/importe-moteur.mjs ../chemin/foot-match-engine` (ne pas modifier
 - Mi-temps et 65e : style, curseurs et remplacements passent au moteur ; la fraîcheur affichée est celle du moteur.
 - Les autres matchs de la journée restent simulés par l'ancien moteur rapide (`js/engine/match.js`).
 - Réglage : `node tools/calibre.mjs staubin corbieres 24 direct direct` (variables `BC_ECHELLE`, `BC_BONUS`).
+
+## v0.7.2 : fiche joueur
+
+`js/ui/fiche.js` : identité (poste, âge, métier, caractère), statut pour dimanche, promesse en cours, niveau et progression,
+forme, moral, statistiques de la saison, dernières notes, 21 qualités sur 20 (les mêmes que celles du moteur de match).
+S'ouvre depuis la tactique (sélectionner un joueur, puis « Fiche »), l'effectif (toucher un joueur) et le téléphone (bouton « Fiche »).

@@ -213,3 +213,24 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .pfo{display:inline-block;width:8px;height:8px;border-radius:50%}
 .tsel{position:sticky;bottom:-14px;margin:10px -14px -14px;padding:10px 14px;background:#3a3214;border-top:1px solid var(--accent);display:flex;align-items:center;gap:10px;font-size:14px;z-index:4}
 .tsel span{flex:1}
+/* fiche joueur */
+.fiche h3{margin:0}
+.fhead{display:flex;gap:12px;align-items:center;margin-right:34px}
+.fhead small{display:block;font-size:13px;color:var(--ink2)}
+.fnum{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.fstatut{margin:10px 0 4px;font-size:14px}
+.fpromesse{margin:4px 0;font-size:14px;color:#e0c070}
+.fjauges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.fjauges>div{background:var(--card2);border-radius:9px;padding:7px 8px;text-align:center}
+.fjauges span{display:block;font-size:12px;color:var(--ink2)}
+.fjauges b{font-size:20px}.fjauges sup{color:var(--ok);font-size:11px}
+.fjauges small{display:block;font-size:11px;color:var(--ink2)}
+.fbarre{height:5px;background:#0c120e;border-radius:3px;overflow:hidden;margin:4px 0 2px}.fbarre div{height:100%}
+.fstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.fstats b{display:block;font-size:20px}.fstats small{font-size:11px;color:var(--ink2)}
+.fder{font-size:13px;margin:8px 2px}
+.fqual{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 14px}
+.fqual>div>b{display:block;font-size:13px;color:var(--ink2);margin:4px 0 2px}
+.fq{display:flex;justify-content:space-between;font-size:14px;padding:1px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
+.fq i{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+.tfiche{margin-left:auto}

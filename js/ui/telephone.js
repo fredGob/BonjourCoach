@@ -2,6 +2,7 @@
 // Les messages arrivent au début de chaque journée ; répondre ou écrire compte comme « parler » au joueur
 // (une fois par semaine, comme au vestiaire). Tout l'historique est dans G.tel (sauvegardé).
 import { C, $, tap, esc, toast } from '../ctx.js';
+import { ficheJoueur } from './fiche.js';
 import { sfx, buzz } from '../audio.js';
 import { openPanel, closePanel } from './dialogue.js';
 import { SCENARIOS, JOURS } from '../data.js';
@@ -193,11 +194,12 @@ function conversation(id) {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
     return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}</div>`;
   }).join('') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
-  const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b></div>
+  const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b>${j ? '<button class="btn small tfiche" id="tFiche">Fiche</button>' : ''}</div>
     <div class="tmsgs" id="tMsgs">${bulles}</div>
     <div class="treps">${reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${ecrit ? (f.msgs[f.msgs.length - 1]?.attente ? `${esc(j.prenom)} écrit…` : 'Tu réfléchis à ce que tu vas lui écrire…') : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
   vue = id;
   const box = p.querySelector('#tMsgs'); box.scrollTop = box.scrollHeight;
+  const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(j.id));
   tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
   p.querySelectorAll('[data-r]').forEach(el => tap(el, () => {
     const r = reps[+el.dataset.r]; sfx.menu();
