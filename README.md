@@ -57,7 +57,7 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 | Dossier | Contenu |
 |---|---|
 | `js/data.js` | **Les données à modifier** : clubs, niveaux, styles de départ, scénarios, textes des présidents, noms, répliques. |
-| `js/engine/` | Règles pures, sans affichage : `tactique.js` (styles, force), `combat.js` (match au tour par tour), `qualites.js` (21 qualités par joueur), `saison.js` (effectifs, calendrier, classement, progression), `semaine.js` (déroulé d'une partie). |
+| `js/engine/` | Règles pures, sans affichage : `tactique.js` (styles, force), `match.js` (résultat calculé par tranches de 5 minutes), `qualites.js` (21 qualités par joueur), `saison.js` (effectifs, calendrier, classement, progression), `semaine.js` (déroulé d'une partie). |
 | `js/ui/` | Écrans : complexe (`world.js`), menus (`menus.js`), mini-jeux (`training.js`), match (`match-ui.js`), dialogues (`dialogue.js`), dessins (`art.js`). |
 | `tools/simule.mjs` | Équilibrage : simule des saisons entières avec un coach automatique. |
 | `tests/` | Tests du moteur (Node) et parcours téléphone (Playwright). |
@@ -75,28 +75,13 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
-## v0.9 : match au tour par tour autour du porteur du ballon (la v0.8 à jauges est abandonnée)
+## v0.10 : moteur de match retiré (en attente d'un nouveau système)
 
-Retour de Fred sur la v0.8 : terrain écrasé, et choisir un joueur sans voir qui a le ballon n'a pas de sens. Nouvelle règle
-(`js/engine/combat.js`, écran `js/ui/match-ui.js`) :
-
-1. Le terrain occupe l'écran en vertical, aux vraies proportions (68 × 105 m), avec les 22 joueurs. On attaque vers le haut.
-2. Le ballon est dans les pieds d'un joueur (cerclé de jaune). Le défenseur qui lui fait face est cerclé de rouge.
-3. Quand on a le ballon : on touche un coéquipier pour lui passer (son % de réussite est affiché au-dessus de lui),
-   ou on choisit Dribbler, Centrer (depuis un côté, à moins de 38 m du but) ou Frapper (à moins de 34 m).
-4. Quand ils l'ont : on donne une consigne au défenseur, sans savoir ce qu'ils vont tenter. Presser (fort contre le dribble,
-   contourné par une passe), Couper les lignes (fort contre la passe, débordé par un dribble), Protéger la surface (fort contre
-   le centre et la frappe, laisse jouer devant).
-5. Duel : qualités du porteur contre celles du défenseur (le niveau pèse le plus), consigne, style de l'équipe (+3 à +10 % sur
-   les actions qui lui ressemblent selon la maîtrise), style qui bat celui de l'adversaire (+3 %). Passe ratée ou dribble raté :
-   le défenseur récupère et c'est à l'autre équipe. Après chaque action, les 22 joueurs se replacent selon le ballon.
-6. 22 actions par mi-temps (2 minutes chacune). Mi-temps : causerie, style, curseurs, changements. Notes en fin de match.
-7. Match d'entraînement (une des 3 séances) : une période contre une équipe de passage ; chaque action réussie donne de
-   l'expérience au joueur et de la maîtrise au style correspondant (passe courte : possession, longue ou centre ou frappe : jeu direct,
-   dribble : contre-attaque, ballon récupéré : pressing ou bloc bas).
-
-Les autres matchs de la journée sont joués par deux coachs automatiques avec les mêmes règles.
-Réglage : `BC_TIR` (réussite des frappes, 2,0). Résultats (20 saisons) : 2,6 à 2,8 buts par match ; Saint-Aubin top 4 dans 35 à 40 % des saisons.
+Fred a rejeté les essais de match au tour par tour (v0.8 à jauges, v0.9 autour du porteur du ballon) : tout ce qui concernait
+le moteur de match est retiré (moteur physique, tour par tour, écran de match, matchs d'entraînement). En attendant le nouveau système,
+le dimanche se résume à : compo, causerie, puis un résultat calculé à partir de la force des équipes (`js/engine/match.js`, l'ancien
+calcul par tranches de 5 minutes), affiché avec le score, les buteurs et les notes des joueurs. Aucune visualisation ni interaction.
+`js/engine/qualites.js` garde les 21 qualités de la fiche joueur.
 
 ## v0.7.2 : fiche joueur
 

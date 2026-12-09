@@ -3,8 +3,8 @@
 import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
-import { creerSaison, creerEffectif, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
-import { creerMatch, simulerMatch, noter } from './combat.js';
+import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
+import { creerMatch, simulerMatch, noter, jouerTranche } from './match.js';
 
 export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed);
@@ -63,59 +63,6 @@ export function faireSeance(G, theme, etoiles, intense) {
   return res;
 }
 
-// ------------------------------------------------------------------ matchs d'entraînement
-// Comme les rencontres dans les hautes herbes : un adversaire de passage, un peu plus faible, une seule période.
-// Ça compte comme une séance. Ce qui sert dans le match progresse : les joueurs qui réussissent leurs actions
-// gagnent de l'expérience (plafond de la saison inchangé), chaque style utilisé avec succès gagne de la maîtrise.
-export const SPARRINGS = [
-  { nom: 'La réserve du club', court: 'RES', c1: '#5a5a5a', c2: '#e0e0e0', ecart: -7 },
-  { nom: 'Les vétérans', court: 'VET', c1: '#7a5a3a', c2: '#f0e0c0', ecart: -5, style: 'bloc' },
-  { nom: 'Les U19', court: 'U19', c1: '#2a7a8a', c2: '#ffffff', ecart: -6, style: 'pressing' },
-  { nom: 'Sélection du dimanche matin', court: 'DIM', c1: '#8a2a4a', c2: '#f0d060', ecart: -3 },
-  { nom: 'Les pompiers de la caserne', court: 'POM', c1: '#b0281c', c2: '#202020', ecart: -4, style: 'direct' },
-];
-export function adversaireEntrainement(G, rng) {
-  const club = monClub(G), sp = rng.pick(SPARRINGS), style = sp.style || rng.pick(Object.keys(STYLES));
-  const titulaires = club.joueurs.filter(j => G.moi.onze.some(o => o.id === j.id));
-  const niveau = Math.round(titulaires.reduce((s, j) => s + j.niveau, 0) / (titulaires.length || 1)) + sp.ecart + rng.int(-1, 2);
-  const def = { id: `sp${G.semaine}-${G.jour}`, niveau };
-  const formation = { possession: '4-3-3', bloc: '5-3-2', direct: '4-4-2', contre: '4-5-1', pressing: '4-3-3' }[style];
-  const c = { id: def.id, nom: sp.nom, court: sp.court, c1: sp.c1, c2: sp.c2, style, formation, je: 40, curseurs: { ...STYLES[style].ideal },
-    maitrise: Object.fromEntries(Object.keys(STYLES).map(s => [s, s === style ? 45 : 15])), joueurs: creerEffectif(def, rng, 1) };
-  for (const j of c.joueurs) j.forme = 100;
-  const onze = onzeAuto(c.joueurs, formation);
-  return { club: c, onze, style, curseurs: { ...c.curseurs }, formation, maitrise: c.maitrise, je: c.je, banc: bancAuto(c.joueurs, onze), ia: true };
-}
-export function preparerEntrainement(G, rng) {
-  const moi = side(G, G.me), lui = adversaireEntrainement(G, rng);
-  return { M: creerMatch(moi, lui, rng, 1), k: 0 };
-}
-// gains d'un match d'entraînement (appelé à la fin) ; compte comme une séance
-export function finirEntrainement(G, M, k) {
-  const club = monClub(G), sc = scenario(G), res = { maitrise: {}, je: 0, montees: [], xp: {} };
-  const gagne = M.score[k] > M.score[1 - k];
-  // chaque action réussie fait travailler le style qui lui ressemble ; chaque ballon récupéré, le pressing ou le bloc bas
-  const styleDe = e => e.act === 'passe' ? (Math.hypot(e.vers[0] - e.de[0], e.vers[1] - e.de[1]) >= 26 ? 'direct' : 'possession') : e.act === 'dribble' ? 'contre' : 'direct';
-  const gagnerStyle = (t, g) => { const avant = club.maitrise[t]; club.maitrise[t] = gagnerMaitrise(avant, g); res.maitrise[t] = (res.maitrise[t] || 0) + club.maitrise[t] - avant; };
-  let derniere = null;
-  for (const e of M.events) {
-    if (e.type === 'action') derniere = e;
-    if (e.type === 'action' && e.k === k && e.ok) gagnerStyle(styleDe(e), 0.9);
-    if (e.type === 'recup' && e.k === k) gagnerStyle(derniere?.consigne === 'proteger' ? 'bloc' : 'pressing', 0.9);
-  }
-  const avantJe = club.je; club.je = Math.min(100, club.je + (2 + (gagne ? 1 : 0)) * (1 - club.je / 130)); res.je = club.je - avantJe;
-  for (const j of club.joueurs) {
-    const st = M.stats[j.id];
-    if (!st) { j.forme = Math.min(100, j.forme + 3); continue; }        // repos pour ceux qui n'ont pas joué
-    const xp = 4 + 3 * st.ok + 6 * st.buts + 3 * st.passes + 3 * st.arrets + 3 * st.recup + (gagne ? 3 : 0);
-    res.xp[j.id] = xp;
-    if (gagnerXp(j, xp)) res.montees.push({ id: j.id, nom: j.prenom + ' ' + j.nom, niveau: j.niveau });
-    j.forme = Math.max(5, j.forme - 12 * (sc.fatigue || 1));
-  }
-  G.moi.seances++; G.moi.seanceJour = true;
-  return res;
-}
-
 // ------------------------------------------------------------------ journées
 export function finJournee(G) {
   for (const c of G.S.clubs) for (const j of c.joueurs) j.forme = Math.min(100, j.forme + RECUP_JOUR);
@@ -156,7 +103,7 @@ export function side(G, i, tactique = null) {
     banc: bancAuto(club.joueurs, onze), ia: true, adapte: club.adapte };
 }
 
-// match au tour par tour du coach (voir combat.js)
+// match calculé à partir de la force des équipes (js/engine/match.js), sans visualisation
 export function preparerMatch(G, rng) {
   const pm = prochainMatch(G);
   const a = side(G, pm.dom ? G.me : pm.adv), b = side(G, pm.dom ? pm.adv : G.me);
@@ -207,7 +154,7 @@ export function cloturerSemaine(G, M, k, notes, rng) {
   const res = [];
   for (const [a, b] of G.S.cal[G.semaine]) {
     if (a === G.me || b === G.me) { res.push({ d: a, e: b, bd: M.score[a === G.me ? k : 1 - k], be: M.score[b === G.me ? k : 1 - k] }); continue; }
-    const m = simulerMatch(side(G, a), side(G, b), rng, M2 => { iaMiTemps(M2, 0, rng); iaMiTemps(M2, 1, rng); });
+    const m = simulerMatch(side(G, a), side(G, b), rng);
     res.push({ d: a, e: b, bd: m.score[0], be: m.score[1] });
     for (const c of [G.S.clubs[a], G.S.clubs[b]]) for (const j of c.joueurs) j.forme = 100;
   }
@@ -228,4 +175,4 @@ export function verdict(G) {
   if (sc.echec?.type === 'place' && r > sc.echec.max) return { fin: true, gagne: false, raison: 'disparition', rang: r };
   return { fin: true, gagne: sc.echec?.type === 'place' ? true : false, raison: 'fin', rang: r };
 }
-export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, noter, bancAuto };
+export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, jouerTranche, noter, bancAuto };

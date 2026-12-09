@@ -11,14 +11,14 @@ import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
 import { jouerMiniJeu } from './ui/training.js';
 import * as Tel from './ui/telephone.js';
-import { jourDeMatch, jourEntrainement } from './ui/match-ui.js';
+import { jourDeMatch } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
 import { ecusson, lookJoueur } from './ui/art.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.9';
+export const VERSION = '0.10';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -100,11 +100,9 @@ async function seance() {
   if (G.moi.seances >= S.NB_SEANCES) return say(`On a fait nos ${S.NB_SEANCES} séances de la semaine. Les gars ont un boulot à côté, coach !`, ADJOINT.nom);
   const formeMoy = Math.round(club.joueurs.reduce((s, j) => s + j.forme, 0) / club.joueurs.length);
   const themes = Object.entries(S.THEMES);
-  const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: T.style ? `Maîtrise ${Math.round(club.maitrise[T.style])}/100 · mini-jeu ${T.jeu === 'toro' ? (T.rapide ? 'Toro rapide' : 'Toro') : 'Chasse au ballon'}` : `Collectif ${Math.round(club.je)}/100 · mini-jeu Toro` }))
-    .concat([{ t: '⚔️ Match d\'entraînement', sub: 'Une période au tour par tour contre une équipe de passage. Ceux qui jouent progressent, et chaque style utilisé avec succès.' }, { t: 'Annuler' }]),
+  const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: T.style ? `Maîtrise ${Math.round(club.maitrise[T.style])}/100 · mini-jeu ${T.jeu === 'toro' ? (T.rapide ? 'Toro rapide' : 'Toro') : 'Chasse au ballon'}` : `Collectif ${Math.round(club.je)}/100 · mini-jeu Toro` })).concat([{ t: 'Annuler' }]),
     { intro: `<p class="muted">Séance ${G.moi.seances + 1}/${S.NB_SEANCES} de la semaine. Forme moyenne : <b>${formeMoy} %</b>.</p>` });
-  if (i === themes.length) return matchEntrainement();
-  if (i > themes.length) return;
+  if (i >= themes.length) return;
   const [theme, T] = themes[i];
   const intense = (await choice('Intensité', [{ t: 'Normale', sub: '−10 de forme pour tout le groupe.' }, { t: 'Intense', sub: `−18 de forme, gains ×1,5.${formeMoy < 70 ? ' Attention, le groupe est déjà fatigué.' : ''}` }])) === 1;
   const mode = await choice('Qui dirige ?', [{ t: 'Je dirige la séance', sub: 'Mini-jeu de 30 secondes : 0 à 3 étoiles.' }, { t: 'Momo dirige', sub: 'Séance standard, 2 étoiles d\'office.' }]);
@@ -118,20 +116,6 @@ async function seance() {
     ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
   ], ADJOINT.nom);
   if (!G.flags.astuceJour) { G.flags.astuceJour = true; persist(); await say('Pour aujourd\'hui, c\'est bon. Quand tu veux passer à demain, touche « Finir la journée » en bas.', ADJOINT.nom); }
-}
-
-async function matchEntrainement() {
-  const G = C.G, club = S.monClub(G);
-  await M.ecranTactique({ titre: 'Onze de l\'entraînement', bouton: 'C\'est parti' });
-  const { M: m, k, r } = await jourEntrainement();
-  G.moi.derniere = { theme: 'Match d\'entraînement', etoiles: m.score[k] > m.score[1 - k] ? 3 : m.score[k] === m.score[1 - k] ? 2 : 1, intense: false, semaine: G.semaine };
-  persist(true); M.majHud();
-  const maitrises = Object.entries(r.maitrise).filter(([, v]) => v > 0.05).map(([s, v]) => `${STYLES[s].nom} <b>+${v.toFixed(1)}</b>`).join(', ');
-  await say([
-    `Match d'entraînement terminé : ${m.score[k]} - ${m.score[1 - k]}.`,
-    (maitrises ? `Maîtrise : ${maitrises}. ` : 'Aucune action réussie, pas de progrès tactique. ') + `Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
-    ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(x => `${esc(x.nom)} passe à <b>${x.niveau}</b>`).join(', ')} !`] : ['Les joueurs qui ont réussi leurs actions ont gagné de l\'expérience.']),
-  ], ADJOINT.nom);
 }
 
 async function intendante() {
