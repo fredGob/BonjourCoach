@@ -31,9 +31,16 @@ const REACTION = { 1: 'Les regards s\'allument. Le vestiaire est gonflé à bloc
 
 // ------------------------------------------------------------------ vue du match (moteur physique)
 // Terrain en hauteur : notre équipe attaque toujours vers le haut de l'écran. Repère du moteur : x le long du terrain, y en largeur.
-const SIM = { 1: 20, 2: 40, 4: 80 };      // secondes de jeu par seconde réelle (×1 : 90 minutes en 4 min 30)
-function dessinerMatch(M, k, club, lui, flash) {
-  const m = M.E, dir = m.teams[k].dir, PL = MOTEUR.PITCH, marge = 3;
+// Match en « temps forts » : entre les actions, le jeu défile en accéléré (SIM : secondes de jeu par seconde réelle) ;
+// chaque but et chaque arrêt est rejoué à vitesse réelle (les 7 secondes qui précèdent, puis 1,5 s après).
+// ×1 : environ 2 min 30 au total ; ×2 : 1 min 45 (revues plus rapides) ; ×4 : 40 s (seuls les buts sont revus)
+const SIM = { 1: 70, 2: 120, 4: 240 };
+const REVUE = { 1: 1, 2: 1.5, 4: 2 };        // vitesse de la revue (1 = temps réel)
+const AVANT = 5, APRES = 1.2;                // durée revue avant et après l'action (s)
+// photo d'un instant du match, pour la revue des actions
+const photo = m => ({ t: m.t, p: m.players.map(p => [p.x, p.y, p.team, p.role === 'GK', p.num]), b: [m.ball.x, m.ball.y, m.ball.z], o: m.ball.owner ? m.ball.owner.id : -1 });
+function dessinerMatch(F, dir, k, club, lui, flash, bandeauTxt) {
+  const PL = MOTEUR.PITCH, marge = 3;
   const s = Math.min(MW / (2 * (PL.HW + marge)), MH / (2 * (PL.HL + marge))), cx = MW / 2, cy = MH / 2;
   const X = (x, y) => cx + y * dir * s, Y = (x, y) => cy - x * dir * s;
   // pelouse
@@ -50,21 +57,25 @@ function dessinerMatch(M, k, club, lui, flash) {
     mx.fillStyle = 'rgba(255,255,255,.85)'; mx.fillRect(cx - PL.GOAL_HW * s, d > 0 ? cy + PL.HL * s : cy - PL.HL * s - 2 * s, 2 * PL.GOAL_HW * s, 2 * s);
   }
   // joueurs
-  const r = Math.max(7, 1.6 * s), o = m.ball.owner;
+  const r = Math.max(7, 1.6 * s);
   const couleurs = [null, null]; couleurs[k] = maillot(club); couleurs[1 - k] = maillot(lui.club);
-  for (const p of m.players) {
-    const x = X(p.x, p.y), y = Y(p.x, p.y), [c1, c2] = couleurs[p.team], gb = p.role === 'GK';
+  F.p.forEach(([px, py, team, gb, num], id) => {
+    const x = X(px, py), y = Y(px, py), [c1, c2] = couleurs[team];
     mx.fillStyle = 'rgba(0,0,0,.28)'; mx.beginPath(); mx.ellipse(x, y + r * 0.8, r * 0.9, r * 0.35, 0, 0, 7); mx.fill();
-    if (p === o) { mx.strokeStyle = '#ffe680'; mx.lineWidth = 2; mx.beginPath(); mx.arc(x, y, r + 3, 0, 7); mx.stroke(); }
-    mx.fillStyle = gb ? (p.team === k ? '#e8d040' : '#9ad0e8') : c1; mx.strokeStyle = gb ? '#222' : c2; mx.lineWidth = 2;
+    if (id === F.o) { mx.strokeStyle = '#ffe680'; mx.lineWidth = 2; mx.beginPath(); mx.arc(x, y, r + 3, 0, 7); mx.stroke(); }
+    mx.fillStyle = gb ? (team === k ? '#e8d040' : '#9ad0e8') : c1; mx.strokeStyle = gb ? '#222' : c2; mx.lineWidth = 2;
     mx.beginPath(); mx.arc(x, y, r, 0, 7); mx.fill(); mx.stroke();
-    mx.fillStyle = gb ? '#111' : c2; mx.font = `bold ${Math.round(r * 0.95)}px sans-serif`; mx.textAlign = 'center'; mx.fillText(p.num, x, y + r * 0.34);
-  }
+    mx.fillStyle = gb ? '#111' : c2; mx.font = `bold ${Math.round(r * 0.95)}px sans-serif`; mx.textAlign = 'center'; mx.fillText(num, x, y + r * 0.34);
+  });
   // ballon (l'ombre reste au sol, le ballon monte avec sa hauteur)
-  const b = m.ball, bx = X(b.x, b.y), by = Y(b.x, b.y), br = Math.max(3, 0.55 * s);
+  const b = { x: F.b[0], y: F.b[1], z: F.b[2] }, bx = X(b.x, b.y), by = Y(b.x, b.y), br = Math.max(3, 0.55 * s);
   mx.fillStyle = 'rgba(0,0,0,.35)'; mx.beginPath(); mx.ellipse(bx, by + br * 0.6, br, br * 0.45, 0, 0, 7); mx.fill();
   mx.fillStyle = '#fff'; mx.strokeStyle = '#111'; mx.lineWidth = 1.2; mx.beginPath(); mx.arc(bx, by - b.z * s * 0.6, br * (1 + b.z * 0.08), 0, 7); mx.fill(); mx.stroke();
   if (flash > 0) { mx.fillStyle = `rgba(255,240,180,${flash})`; mx.fillRect(0, 0, MW, MH); }
+  if (bandeauTxt) {      // « ⏩ accéléré » ou « ▶ Action 34' »
+    mx.font = 'bold 15px sans-serif'; const w = mx.measureText(bandeauTxt).width + 20;
+    mx.fillStyle = 'rgba(0,0,0,.55)'; mx.fillRect(MW / 2 - w / 2, 6, w, 26); mx.fillStyle = '#fff'; mx.textAlign = 'center'; mx.fillText(bandeauTxt, MW / 2, 24);
+  }
 }
 
 // maillot lisible sur la pelouse : un club en vert foncé joue avec sa deuxième couleur
@@ -101,35 +112,59 @@ export async function jourDeMatch() {
   ajouteLog(`Coup d'envoi ! ${esc(club.nom)} en ${STYLES[moi.style].nom}.`);
   foot.sifflet();
 
-  // boucle d'affichage : le moteur avance au rythme de la vitesse choisie, par petits morceaux (l'écran ne se fige pas)
-  let flash = 0, cible = 0, arret = MI_TEMPS + 0.1, saut = false, attenteBut = 0, finSegment = null, last = performance.now(), running = true;
+  // boucle d'affichage : le moteur avance en accéléré par petits morceaux (l'écran ne se fige pas) ; un but ou un arrêt est rejoué
+  const dir = M.E.teams[k].dir, film = [], scoreVu = [0, 0];
+  let flash = 0, cible = 0, arret = MI_TEMPS + 0.1, saut = false, finSegment = null, last = performance.now(), running = true;
+  let attente = null, revue = null;      // attente : action vue, on calcule encore APRES secondes ; revue : { images, i, ev, joue }
+  const scoreHtmlVu = () => scoreHtml().replace(`${M.score[k]} - ${M.score[1 - k]}`, `${scoreVu[k]} - ${scoreVu[1 - k]}`);
   const evenement = ev => {
     const s = M.sides[ev.k], nous = ev.k === k;
     if (ev.type === 'but') {
-      foot.but(); flash = 0.6; attenteBut = 1200;
+      foot.but(); flash = 0.6; scoreVu[ev.k]++;
       ajouteLog(ev.csc ? `<b>${ev.min}' BUT ${nous ? 'pour nous' : 'pour ' + esc(s.club.court)} !</b> Contre son camp.`
         : `<b>${ev.min}' BUT ${nous ? 'pour nous' : 'pour ' + esc(s.club.court)} !</b> ${nomJ(s, ev.tid)}${ev.pid ? ` sur une passe de ${nomJ(s, ev.pid)}` : ''}.`);
-      $('mscore').innerHTML = scoreHtml(); if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (e) { /* rien */ }
+      $('mscore').innerHTML = scoreHtmlVu(); if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (e) { /* rien */ }
     } else if (ev.type === 'arret') { foot.frappe(); ajouteLog(`${ev.min}' Arrêt de ${nomJ(M.sides[1 - ev.k], ev.gid)} !`); }
-    else if (ev.type === 'rate') { foot.frappe(); ajouteLog(`${ev.min}' ${esc(ev.txt)}${nous ? '' : ` (${esc(s.club.court)})`}.`); }
+    else if (ev.type === 'rate') { ajouteLog(`${ev.min}' ${esc(ev.txt)}${nous ? '' : ` (${esc(s.club.court)})`}.`); }
   };
+  const filmer = m => { film.push(photo(m)); if (film.length > (AVANT + APRES + 1) / MOTEUR.DT) film.shift(); };
   const boucle = now => {
     if (!running) return;
     const dt = Math.min(100, now - last); last = now;
-    if (attenteBut > 0) attenteBut -= dt;
-    else if (finSegment) cible = saut ? arret : Math.min(arret, cible + dt / 1000 * SIM[vitesse]);
-    const t0 = performance.now();
-    while (M.E.t < cible && !M.fini && performance.now() - t0 < (saut ? 45 : 25)) for (const ev of avancer(M, cible, 40)) { evenement(ev); if (ev.type === 'but' && !saut) cible = M.E.t; }
+    let F = null, txt = '';
+    if (revue) {
+      revue.i += dt / 1000 / MOTEUR.DT * REVUE[vitesse];
+      const i = Math.min(revue.images.length - 1, Math.floor(revue.i)); F = revue.images[i];
+      if (!revue.joue && F.t >= revue.ev.t) { revue.joue = true; evenement(revue.ev); }
+      txt = `▶ Action ${revue.ev.min}'`;
+      if (revue.i >= revue.images.length - 1) { if (!revue.joue) evenement(revue.ev); for (const e of revue.suite) evenement(e); revue = null; }
+    } else {
+      if (finSegment) cible = saut ? arret : Math.min(arret, cible + dt / 1000 * SIM[vitesse]);
+      if (attente) cible = Math.min(cible, attente.t + APRES);
+      const t0 = performance.now();
+      while (M.E.t < cible && !M.fini && performance.now() - t0 < (saut ? 45 : 30)) {
+        for (const ev of avancer(M, cible, 20, filmer)) {
+          if (!saut && !attente && (ev.type === 'but' || (ev.type === 'arret' && vitesse < 4))) { attente = ev; cible = Math.min(cible, ev.t + APRES); }
+          else if (attente) attente.suite = (attente.suite || []).concat(ev);      // montré après la revue de l'action
+          else evenement(ev);
+        }
+      }
+      if (attente && (M.E.t >= attente.t + APRES - 1e-6 || M.fini)) {
+        revue = { images: film.filter(f => f.t >= attente.t - AVANT), i: 0, ev: attente, joue: false, suite: attente.suite || [] };
+        attente = null;
+      }
+      F = photo(M.E); txt = saut ? '⏩⏩' : '⏩';
+    }
     if (flash > 0) flash = Math.max(0, flash - dt / 1500);
-    dessinerMatch(M, k, club, lui, flash);
-    const mm = $('mMin'); if (mm) mm.textContent = minute(M) + "'";
+    dessinerMatch(F, dir, k, club, lui, flash, txt);
+    const mm = $('mMin'); if (mm) mm.textContent = (revue ? revue.ev.min : minute(M)) + "'";
     const pos = M.poss[0] + M.poss[1]; if (pos > 0) { $('mdom').style.width = Math.round(100 * M.poss[k] / pos) + '%'; }
-    if (finSegment && (M.E.t >= arret || M.fini)) { const f = finSegment; finSegment = null; saut = false; f(); }
+    if (finSegment && !revue && !attente && (M.E.t >= arret || M.fini)) { const f = finSegment; finSegment = null; saut = false; $('mscore').innerHTML = scoreHtml(); f(); }
     requestAnimationFrame(boucle);
   };
   $('mdom').style.background = club.c1; $('mdom').parentElement.style.background = lui.club.c1;
   const jouerJusqua = t => new Promise(ok => { arret = t; finSegment = ok; });
-  tap($('mSaut'), () => { if (finSegment) saut = true; });
+  tap($('mSaut'), () => { if (finSegment) { saut = true; if (revue) revue.i = revue.images.length; } });
   requestAnimationFrame(boucle);
 
   let changements = 0;

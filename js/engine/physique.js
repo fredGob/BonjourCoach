@@ -108,10 +108,11 @@ export const minute = M => Math.min(90, Math.floor(M.E.t / 60));
 export const idDe = (M, p) => M.ids[p.team][p.rid];
 
 // fait avancer le match jusqu'à l'instant t (secondes) ou pendant au plus maxPas pas ; renvoie les événements traduits
-export function avancer(M, t, maxPas = Infinity) {
+export function avancer(M, t, maxPas = Infinity, apresPas = null) {
   const m = M.E, out = [];
   for (let n = 0; n < maxPas && m.mode !== 'over' && m.t < t; n++) {
     E.step(m);
+    if (apresPas) apresPas(m);
     if (m.events.length > M.evI) out.push(...traduire(M));
     if (m.lineupAt === m.tick) suivreCompos(M);
   }
@@ -123,7 +124,7 @@ export function avancer(M, t, maxPas = Infinity) {
 function traduire(M) {
   const m = M.E, out = [];
   for (; M.evI < m.events.length; M.evI++) {
-    const ev = m.events[M.evI], min = Math.min(90, Math.floor(ev.t / 60) + 1);
+    const ev = m.events[M.evI], min = Math.min(90, Math.floor(ev.t / 60) + 1), t = ev.t;
     if (ev.kind === 'goal') {
       const p = m.players[ev.by], csc = p && p.team !== ev.team, tid = p ? idDe(M, p) : null;
       let pid = null;
@@ -138,12 +139,12 @@ function traduire(M) {
       }
       if (tid && !csc && M.stats[tid]) M.stats[tid].buts++;
       if (pid && M.stats[pid]) M.stats[pid].passes++;
-      out.push({ type: 'but', k: ev.team, min, tid, pid, csc });
+      out.push({ type: 'but', k: ev.team, min, t, tid, pid, csc });
     } else if (ev.kind === 'save') {
       const gk = m.teams[ev.team].players.find(p => p.role === 'GK'), gid = gk && idDe(M, gk);
       if (gid && M.stats[gid]) M.stats[gid].arrets++;
-      out.push({ type: 'arret', k: 1 - ev.team, min, gid, txt: ev.text });
-    } else if (ev.kind === 'shot') out.push({ type: 'rate', k: ev.team, min, txt: ev.text });
+      out.push({ type: 'arret', k: 1 - ev.team, min, t, gid, txt: ev.text });
+    } else if (ev.kind === 'shot') out.push({ type: 'rate', k: ev.team, min, t, txt: ev.text });
     else if (ev.kind === 'half') out.push({ type: 'mi-temps', min: 45 });
     else if (ev.kind === 'end') out.push({ type: 'fin', min: 90 });
   }

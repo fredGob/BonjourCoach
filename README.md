@@ -83,7 +83,7 @@ par `node tools/importe-moteur.mjs ../chemin/foot-match-engine` (ne pas modifier
 - `js/engine/physique.js` : niveau, poste et forme → 21 qualités ; style → tactique prédéfinie du moteur ; curseurs → largeur,
   pressing, hauteur du bloc ; 4-5-1 → 4-2-3-1. Le bonus « façon RPG » (style contre style, maîtrise, jeu d'équipe, curseurs, moral)
   s'ajoute aux qualités (`BONUS`), le niveau pèse via `ECHELLE`.
-- Vue du match en hauteur (on attaque vers le haut), vitesse ×1 = 90 min en 4 min 30, bouton « Avancer » jusqu'à la prochaine décision.
+- Vue du match en hauteur (on attaque vers le haut), en « temps forts » : le jeu défile en accéléré, chaque but et arrêt est rejoué à vitesse réelle (5 s avant, 1,2 s après). ×1 ≈ 2 min 30 le match, ×2 ≈ 1 min 45, ×4 ≈ 40 s (seuls les buts revus). « Avancer » saute à la prochaine décision.
 - Mi-temps et 65e : style, curseurs et remplacements passent au moteur ; la fraîcheur affichée est celle du moteur.
 - Les autres matchs de la journée restent simulés par l'ancien moteur rapide (`js/engine/match.js`).
 - Réglage : `node tools/calibre.mjs staubin corbieres 24 direct direct` (variables `BC_ECHELLE`, `BC_BONUS`).
