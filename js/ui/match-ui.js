@@ -5,7 +5,8 @@ import { say, narrate, choice, openPanel, closePanel, bind, whenClosed } from '.
 import { ecranTactique, chipStyle, formeCouleur, moralIcone, estimation } from './menus.js';
 import { dot } from './art.js';
 import { STYLES, CYCLE, FORMATIONS, duel, MORAL } from '../engine/tactique.js';
-import { TRANCHES, jouerTranche, remplacer, noter, phraseStyle, joueur, forces } from '../engine/match.js';
+import { noter, phraseStyle, joueur, forces } from '../engine/match.js';
+import { MOTEUR, MI_TEMPS, MOMENT_CLE, avancer, minute, remplacerPhysique, majTactique } from '../engine/physique.js';
 import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, scenario, rang } from '../engine/semaine.js';
 
 const mcv = $('mcv'), mx = mcv.getContext('2d');
@@ -28,16 +29,48 @@ const CAUSERIES = [
 ];
 const REACTION = { 1: 'Les regards s\'allument. Le vestiaire est gonflé à bloc.', 0: 'Les joueurs hochent la tête, sans plus.', '-1': 'Quelques regards fuyants. Le message est mal passé.' };
 
-// ------------------------------------------------------------------ positions sur le terrain
-function positions(side, haut) {
-  const f = FORMATIONS[side.formation], lignes = { GB: [], DEF: [], MIL: [], ATT: [] };
-  side.onze.forEach(o => lignes[o.poste].push(o));
-  const Y = { GB: 0.95, DEF: 0.8, MIL: 0.63, ATT: 0.47 }, out = {};
-  for (const p of ['GB', 'DEF', 'MIL', 'ATT']) {
-    const L = lignes[p], n = L.length;
-    L.forEach((o, i) => { const x = n === 1 ? 0.5 : 0.12 + 0.76 * i / (n - 1); out[o.id] = { x: haut ? 1 - x : x, y: haut ? 1 - Y[p] : Y[p], poste: p }; });
+// ------------------------------------------------------------------ vue du match (moteur physique)
+// Terrain en hauteur : notre équipe attaque toujours vers le haut de l'écran. Repère du moteur : x le long du terrain, y en largeur.
+const SIM = { 1: 20, 2: 40, 4: 80 };      // secondes de jeu par seconde réelle (×1 : 90 minutes en 4 min 30)
+function dessinerMatch(M, k, club, lui, flash) {
+  const m = M.E, dir = m.teams[k].dir, PL = MOTEUR.PITCH, marge = 3;
+  const s = Math.min(MW / (2 * (PL.HW + marge)), MH / (2 * (PL.HL + marge))), cx = MW / 2, cy = MH / 2;
+  const X = (x, y) => cx + y * dir * s, Y = (x, y) => cy - x * dir * s;
+  // pelouse
+  mx.fillStyle = '#3c7a38'; mx.fillRect(0, 0, MW, MH);
+  for (let i = 0; i < 10; i++) { mx.fillStyle = i % 2 ? '#3f7a3a' : '#468442'; mx.fillRect(cx - PL.HW * s, cy - PL.HL * s + i * 10.5 * s, 2 * PL.HW * s, 10.5 * s + 1); }
+  mx.strokeStyle = 'rgba(255,255,255,.75)'; mx.lineWidth = Math.max(1.5, 0.15 * s);
+  const R = (x0, y0, w, h) => mx.strokeRect(cx + x0 * s, cy + y0 * s, w * s, h * s);
+  R(-PL.HW, -PL.HL, 2 * PL.HW, 2 * PL.HL);
+  mx.beginPath(); mx.moveTo(cx - PL.HW * s, cy); mx.lineTo(cx + PL.HW * s, cy); mx.stroke();
+  mx.beginPath(); mx.arc(cx, cy, PL.CIRCLE_R * s, 0, 7); mx.stroke();
+  for (const d of [-1, 1]) {
+    R(-PL.BOX_HW, d > 0 ? PL.HL - PL.BOX_D : -PL.HL, 2 * PL.BOX_HW, PL.BOX_D);
+    R(-PL.SIX_HW, d > 0 ? PL.HL - PL.SIX_D : -PL.HL, 2 * PL.SIX_HW, PL.SIX_D);
+    mx.fillStyle = 'rgba(255,255,255,.85)'; mx.fillRect(cx - PL.GOAL_HW * s, d > 0 ? cy + PL.HL * s : cy - PL.HL * s - 2 * s, 2 * PL.GOAL_HW * s, 2 * s);
   }
-  return out;
+  // joueurs
+  const r = Math.max(7, 1.6 * s), o = m.ball.owner;
+  const couleurs = [null, null]; couleurs[k] = maillot(club); couleurs[1 - k] = maillot(lui.club);
+  for (const p of m.players) {
+    const x = X(p.x, p.y), y = Y(p.x, p.y), [c1, c2] = couleurs[p.team], gb = p.role === 'GK';
+    mx.fillStyle = 'rgba(0,0,0,.28)'; mx.beginPath(); mx.ellipse(x, y + r * 0.8, r * 0.9, r * 0.35, 0, 0, 7); mx.fill();
+    if (p === o) { mx.strokeStyle = '#ffe680'; mx.lineWidth = 2; mx.beginPath(); mx.arc(x, y, r + 3, 0, 7); mx.stroke(); }
+    mx.fillStyle = gb ? (p.team === k ? '#e8d040' : '#9ad0e8') : c1; mx.strokeStyle = gb ? '#222' : c2; mx.lineWidth = 2;
+    mx.beginPath(); mx.arc(x, y, r, 0, 7); mx.fill(); mx.stroke();
+    mx.fillStyle = gb ? '#111' : c2; mx.font = `bold ${Math.round(r * 0.95)}px sans-serif`; mx.textAlign = 'center'; mx.fillText(p.num, x, y + r * 0.34);
+  }
+  // ballon (l'ombre reste au sol, le ballon monte avec sa hauteur)
+  const b = m.ball, bx = X(b.x, b.y), by = Y(b.x, b.y), br = Math.max(3, 0.55 * s);
+  mx.fillStyle = 'rgba(0,0,0,.35)'; mx.beginPath(); mx.ellipse(bx, by + br * 0.6, br, br * 0.45, 0, 0, 7); mx.fill();
+  mx.fillStyle = '#fff'; mx.strokeStyle = '#111'; mx.lineWidth = 1.2; mx.beginPath(); mx.arc(bx, by - b.z * s * 0.6, br * (1 + b.z * 0.08), 0, 7); mx.fill(); mx.stroke();
+  if (flash > 0) { mx.fillStyle = `rgba(255,240,180,${flash})`; mx.fillRect(0, 0, MW, MH); }
+}
+
+// maillot lisible sur la pelouse : un club en vert foncé joue avec sa deuxième couleur
+function maillot(c) {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = rgb(c.c1), g = [66, 128, 64];
+  return Math.hypot(a[0] - g[0], a[1] - g[1], a[2] - g[2]) < 110 ? [c.c2, c.c1] : [c.c1, c.c2];
 }
 
 // ------------------------------------------------------------------ le jour de match
@@ -52,86 +85,67 @@ export async function jourDeMatch() {
   const eff = effetCauserie(G, ch, ctxt);
   await say(REACTION[eff], 'Vestiaire');
 
-  const rng = C.rng, { M, k } = preparerMatch(G, rng), moi = M.sides[k], lui = M.sides[1 - k];
+  const rng = C.rng, { M, k } = preparerMatch(G, rng, true), moi = M.sides[k], lui = M.sides[1 - k];
   const connu = !!G.scout[G.semaine];
   $('match').classList.add('on'); taille(); vitesse = 1; $('mVit').textContent = 'Vitesse ×1';
-  const scoreHtml = () => `<div class="eq">${dot(club)}<span>${esc(club.court)}</span></div><div><div class="sc">${M.score[k]} - ${M.score[1 - k]}</div><span class="mn" id="mMin">${Math.min(90, M.t * 5)}'</span></div><div class="eq r"><span>${esc(lui.club.court)}</span>${dot(lui.club)}</div>`;
+  const scoreHtml = () => `<div class="eq">${dot(club)}<span>${esc(club.court)}</span></div><div><div class="sc">${M.score[k]} - ${M.score[1 - k]}</div><span class="mn" id="mMin">${minute(M)}'</span></div><div class="eq r"><span>${esc(lui.club.court)}</span>${dot(lui.club)}</div>`;
   const bandeau = () => {
     const el = $('mbandeau');
-    if (!connu && M.t < 9) { el.className = 'mbandeau neutre'; el.textContent = `Votre ${STYLES[moi.style].nom} contre un style inconnu…`; return; }
+    if (!connu && M.E.t < MI_TEMPS) { el.className = 'mbandeau neutre'; el.textContent = `Votre ${STYLES[moi.style].nom} contre un style inconnu…`; return; }
     const ph = phraseStyle(moi.style, lui.style); el.className = 'mbandeau ' + ph.ton; el.textContent = ph.txt;
   };
   $('mscore').innerHTML = scoreHtml(); bandeau();
   const log = [];
   const ajouteLog = t => { log.unshift(t); $('mlog').innerHTML = log.slice(0, 3).map(x => `<div>${x}</div>`).join(''); };
-  const nomJ = (s, id) => { const j = joueur(s, id); return j ? `${j.prenom[0]}. ${j.nom}` : '?'; };
+  const nomJ = (s, id) => { const j = id && joueur(s, id); return j ? `${esc(j.prenom[0])}. ${esc(j.nom)}` : '?'; };
   ajouteLog(`Coup d'envoi ! ${esc(club.nom)} en ${STYLES[moi.style].nom}.`);
   foot.sifflet();
-  // animation
-  let pos = {}, part = 0.5, balle = { x: 0.5, y: 0.5 }, cibleBalle = null, anim = null, flash = 0;
-  const majPos = () => { pos = { ...positions(moi, false), ...positions(lui, true) }; };
-  majPos();
-  const draw = (now) => {
-    mx.clearRect(0, 0, MW, MH);
-    for (let i = 0; i < 10; i++) { mx.fillStyle = i % 2 ? '#3f7a3a' : '#468442'; mx.fillRect(0, i * MH / 10, MW, MH / 10 + 1); }
-    mx.strokeStyle = 'rgba(255,255,255,.7)'; mx.lineWidth = 2; const m = 6;
-    mx.strokeRect(m, m, MW - 2 * m, MH - 2 * m); mx.beginPath(); mx.moveTo(m, MH / 2); mx.lineTo(MW - m, MH / 2); mx.stroke();
-    mx.beginPath(); mx.arc(MW / 2, MH / 2, MW * 0.13, 0, 7); mx.stroke();
-    mx.strokeRect(MW * 0.25, m, MW * 0.5, MH * 0.13); mx.strokeRect(MW * 0.25, MH - m - MH * 0.13, MW * 0.5, MH * 0.13);
-    mx.fillStyle = '#fff'; mx.fillRect(MW * 0.42, 0, MW * 0.16, m); mx.fillRect(MW * 0.42, MH - m, MW * 0.16, m);
-    const shift = (part - 0.5) * 0.22, r = Math.max(7, Math.min(MW, MH) * 0.028);
-    const pt = (id, s) => { const p = pos[id]; if (!p) return null; const j = Math.sin(now / 600 + p.x * 9 + p.y * 7) * 0.012; return { x: (p.x + j) * (MW - 2 * m) + m, y: (p.y - shift + Math.cos(now / 700 + p.x * 5) * 0.01) * (MH - 2 * m) + m }; };
-    for (const [s, col, bord] of [[lui, lui.club.c1, lui.club.c2], [moi, club.c1, club.c2]]) for (const o of s.onze) {
-      const q = pt(o.id); if (!q) continue;
-      mx.fillStyle = 'rgba(0,0,0,.3)'; mx.beginPath(); mx.ellipse(q.x, q.y + r * 0.8, r * 0.9, r * 0.35, 0, 0, 7); mx.fill();
-      mx.fillStyle = o.poste === 'GB' ? '#e8d040' : col; mx.strokeStyle = bord; mx.lineWidth = 2.5; mx.beginPath(); mx.arc(q.x, q.y, r, 0, 7); mx.fill(); mx.stroke();
-      const j = joueur(s, o.id); if (j) { mx.fillStyle = o.poste === 'GB' ? '#111' : bord; mx.font = `bold ${r * 0.95}px sans-serif`; mx.textAlign = 'center'; mx.fillText(j.num, q.x, q.y + r * 0.34); }
-    }
-    // ballon
-    if (anim) { const t = Math.min(1, (now - anim.t0) / anim.d); balle = { x: anim.a.x + (anim.b.x - anim.a.x) * t, y: anim.a.y + (anim.b.y - anim.a.y) * t }; if (t >= 1) anim = null; }
-    else if (cibleBalle) { const q = pt(cibleBalle.id); if (q) { balle.x += ((q.x - m) / (MW - 2 * m) - balle.x) * 0.08; balle.y += ((q.y + r * 0.6 - m) / (MH - 2 * m) - balle.y) * 0.08; } }
-    mx.fillStyle = '#fff'; mx.strokeStyle = '#111'; mx.lineWidth = 1.5; mx.beginPath(); mx.arc(balle.x * (MW - 2 * m) + m, balle.y * (MH - 2 * m) + m, r * 0.45, 0, 7); mx.fill(); mx.stroke();
-    if (flash > 0) { mx.fillStyle = `rgba(255,240,180,${flash})`; mx.fillRect(0, 0, MW, MH); flash -= 0.02; }
-  };
-  let running = true;
-  const rafLoop = now => { if (!running) return; draw(now); requestAnimationFrame(rafLoop); };
-  requestAnimationFrame(rafLoop);
-  const passeAuHasard = () => { const s = C.rng.chance(part) === (k === 0) ? M.sides[0] : M.sides[1]; const o = C.rng.pick(s.onze.filter(x => x.poste !== 'GB')); cibleBalle = o; };
-  const attendre = async ms => { const fin = performance.now() + ms; while (performance.now() < fin) { await wait(Math.min(400 / vitesse, fin - performance.now())); if (C.rng.chance(0.6)) passeAuHasard(); } };
 
-  for (let changements = 0; !M.fini;) {
-    if (M.t === 9) { // mi-temps
-      foot.sifflet(2);
-      ajouteLog(`Mi-temps : ${M.score[k]} - ${M.score[1 - k]}.`);
-      G.scout[G.semaine] = true;
-      const adapte = iaMiTemps(M, 1 - k, C.rng);
-      changements = await miTemps(G, M, k, changements, adapte);
-      bandeau(); majPos();
-      if (adapte) ajouteLog(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`);
-      foot.sifflet();
-    }
-    if (M.t === 13) { changements = await momentCle(G, M, k, changements); bandeau(); majPos(); $('mscore').innerHTML = scoreHtml(); }
-    const { events, part: p } = jouerTranche(M);
-    part = k === 0 ? p : 1 - p;
-    $('mdom').style.width = Math.round(part * 100) + '%'; $('mdom').style.background = club.c1; $('mdom').parentElement.style.background = lui.club.c1;
-    const duree = 3200 / vitesse; let ecoule = 0;
-    for (const ev of events) {
-      const at = ((ev.min - (M.t - 1) * 5) / 5) * duree; await attendre(Math.max(0, at - ecoule)); ecoule = Math.max(ecoule, at);
-      const s = M.sides[ev.k], nous = ev.k === k;
-      const tireur = pos[ev.tid]; const but = { x: 0.5, y: nous ? 0.0 : 1.0 };
-      anim = { a: { ...balle }, b: ev.type === 'but' ? but : { x: 0.5 + (C.rng.next() - 0.5) * 0.3, y: nous ? 0.06 : 0.94 }, t0: performance.now(), d: 600 / vitesse };
-      foot.frappe(); await wait(650 / vitesse);
-      if (ev.type === 'but') {
-        foot.but(); flash = 0.6;
-        ajouteLog(`<b>${ev.min}' BUT ${nous ? 'pour nous' : 'pour ' + esc(s.club.court)} !</b> ${nomJ(s, ev.tid)}${ev.pid ? ` sur une passe de ${nomJ(s, ev.pid)}` : ''}.`);
-        $('mscore').innerHTML = scoreHtml(); if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (e) { /* rien */ }
-        await wait(900 / vitesse);
-      } else ajouteLog(`${ev.min}' ${ev.type === 'arret' ? `Arrêt du gardien face à ${nomJ(s, ev.tid)} !` : `${nomJ(s, ev.tid)} manque le cadre.`}`);
-      balle = { x: 0.5, y: 0.5 }; cibleBalle = null; ecoule += 1500 / vitesse;
-    }
-    await attendre(Math.max(0, duree - ecoule));
-    const mm = $('mMin'); if (mm) mm.textContent = Math.min(90, M.t * 5) + "'";
-  }
+  // boucle d'affichage : le moteur avance au rythme de la vitesse choisie, par petits morceaux (l'écran ne se fige pas)
+  let flash = 0, cible = 0, arret = MI_TEMPS + 0.1, saut = false, attenteBut = 0, finSegment = null, last = performance.now(), running = true;
+  const evenement = ev => {
+    const s = M.sides[ev.k], nous = ev.k === k;
+    if (ev.type === 'but') {
+      foot.but(); flash = 0.6; attenteBut = 1200;
+      ajouteLog(ev.csc ? `<b>${ev.min}' BUT ${nous ? 'pour nous' : 'pour ' + esc(s.club.court)} !</b> Contre son camp.`
+        : `<b>${ev.min}' BUT ${nous ? 'pour nous' : 'pour ' + esc(s.club.court)} !</b> ${nomJ(s, ev.tid)}${ev.pid ? ` sur une passe de ${nomJ(s, ev.pid)}` : ''}.`);
+      $('mscore').innerHTML = scoreHtml(); if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (e) { /* rien */ }
+    } else if (ev.type === 'arret') { foot.frappe(); ajouteLog(`${ev.min}' Arrêt de ${nomJ(M.sides[1 - ev.k], ev.gid)} !`); }
+    else if (ev.type === 'rate') { foot.frappe(); ajouteLog(`${ev.min}' ${esc(ev.txt)}${nous ? '' : ` (${esc(s.club.court)})`}.`); }
+  };
+  const boucle = now => {
+    if (!running) return;
+    const dt = Math.min(100, now - last); last = now;
+    if (attenteBut > 0) attenteBut -= dt;
+    else if (finSegment) cible = saut ? arret : Math.min(arret, cible + dt / 1000 * SIM[vitesse]);
+    const t0 = performance.now();
+    while (M.E.t < cible && !M.fini && performance.now() - t0 < (saut ? 45 : 25)) for (const ev of avancer(M, cible, 40)) { evenement(ev); if (ev.type === 'but' && !saut) cible = M.E.t; }
+    if (flash > 0) flash = Math.max(0, flash - dt / 1500);
+    dessinerMatch(M, k, club, lui, flash);
+    const mm = $('mMin'); if (mm) mm.textContent = minute(M) + "'";
+    const pos = M.poss[0] + M.poss[1]; if (pos > 0) { $('mdom').style.width = Math.round(100 * M.poss[k] / pos) + '%'; }
+    if (finSegment && (M.E.t >= arret || M.fini)) { const f = finSegment; finSegment = null; saut = false; f(); }
+    requestAnimationFrame(boucle);
+  };
+  $('mdom').style.background = club.c1; $('mdom').parentElement.style.background = lui.club.c1;
+  const jouerJusqua = t => new Promise(ok => { arret = t; finSegment = ok; });
+  tap($('mSaut'), () => { if (finSegment) saut = true; });
+  requestAnimationFrame(boucle);
+
+  let changements = 0;
+  await jouerJusqua(MI_TEMPS + 0.1);
+  foot.sifflet(2);
+  ajouteLog(`Mi-temps : ${M.score[k]} - ${M.score[1 - k]}.`);
+  G.scout[G.semaine] = true;
+  const adapte = iaMiTemps(M, 1 - k, C.rng);
+  if (adapte) majTactique(M, 1 - k);
+  changements = await miTemps(G, M, k, changements, adapte);
+  bandeau();
+  if (adapte) ajouteLog(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`);
+  foot.sifflet();
+  await jouerJusqua(MOMENT_CLE);
+  changements = await momentCle(G, M, k, changements); bandeau(); $('mscore').innerHTML = scoreHtml();
+  await jouerJusqua(Infinity);
   running = false; foot.sifflet(3);
   ajouteLog(`Fin du match : ${M.score[k]} - ${M.score[1 - k]}.`);
   await wait(1200);
@@ -141,6 +155,11 @@ export async function jourDeMatch() {
   cloturerSemaine(G, M, k, notes, C.rng);
   $('match').classList.remove('on');
   return { M, k, rangAvant };
+}
+// fraîcheur (0..100) d'un joueur pendant le match : celle du moteur s'il est sur le terrain
+function fraicheur(M, k, id) {
+  const rid = M.ids[k].indexOf(id), p = M.E.teams[k].players.find(x => x.rid === rid), e = M.E.teams[k].roster[rid];
+  return Math.round(100 * (p ? p.stam : e ? e.stam : 1));
 }
 
 // ------------------------------------------------------------------ mi-temps
@@ -168,13 +187,13 @@ function ajustements(G, M, k, changements, titre) {
         ${[['largeur', 'Largeur'], ['pressing', 'Pressing'], ['bloc', 'Hauteur du bloc']].map(([c, n]) => `<div class="cur"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button data-c="${c}" data-v="${v}" class="${moi.curseurs[c] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}
         <div class="force"><div class="f">${pct} %</div><small>Domination attendue avec ces réglages.</small></div>
         <div class="sect">Changements (${changements}/3)${sortant ? ' · choisis le remplaçant' : ' · touche un joueur fatigué'}</div>
-        ${moi.onze.map(o => { const j = joueur(moi, o.id); return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="mo">${moralIcone(j.moral)}</span><span class="fbar"><div style="width:${j.forme}%;background:${formeCouleur(j.forme)}"></div></span><span class="lv">${j.niveau}</span></button>`; }).join('')}
+        ${moi.onze.map(o => { const j = joueur(moi, o.id); return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="mo">${moralIcone(j.moral)}</span><span class="fbar"><div style="width:${fraicheur(M, k, o.id)}%;background:${formeCouleur(fraicheur(M, k, o.id))}"></div></span><span class="lv">${j.niveau}</span></button>`; }).join('')}
         ${sortant ? moi.banc.map(id => { const j = joueur(moi, id); return `<button class="pl banc" data-in="${id}"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="fbar"><div style="width:${j.forme}%;background:${formeCouleur(j.forme)}"></div></span><span class="lv">${j.niveau}</span></button>`; }).join('') : ''}
         <div class="row"><button class="btn primary" id="aGo">Reprendre le match</button></div>`, { close: false, keep: true });
-      bind(p, '[data-s]', el => { moi.style = el.dataset.s; moi.curseurs = { ...STYLES[moi.style].ideal }; sfx.menu(); draw(); });
-      bind(p, '[data-c]', el => { moi.curseurs[el.dataset.c] = +el.dataset.v; sfx.menu(); draw(); });
+      bind(p, '[data-s]', el => { moi.style = el.dataset.s; moi.curseurs = { ...STYLES[moi.style].ideal }; majTactique(M, k); sfx.menu(); draw(); });
+      bind(p, '[data-c]', el => { moi.curseurs[el.dataset.c] = +el.dataset.v; majTactique(M, k); sfx.menu(); draw(); });
       bind(p, '[data-out]', el => { if (changements >= 3) { toast('Plus de changement possible.'); return; } sortant = sortant === el.dataset.out ? null : el.dataset.out; draw(); });
-      bind(p, '[data-in]', el => { remplacer(M, k, sortant, el.dataset.in); changements++; sortant = null; sfx.menu(); draw(); });
+      bind(p, '[data-in]', el => { if (!remplacerPhysique(M, k, sortant, el.dataset.in)) { toast('Pas maintenant : il tire le coup de pied arrêté.'); return; } changements++; sortant = null; sfx.menu(); draw(); });
       tap(p.querySelector('#aGo'), () => { closePanel(); res(changements); });
     };
     draw();
@@ -184,37 +203,24 @@ function ajustements(G, M, k, changements, titre) {
 // ------------------------------------------------------------------ moment clé (vers la 65e)
 async function momentCle(G, M, k, changements) {
   const moi = M.sides[k], rng = C.rng, d = M.score[k] - M.score[1 - k];
-  const cuit = moi.onze.map(o => ({ o, j: joueur(moi, o.id) })).filter(x => x.o.poste !== 'GB').sort((a, b) => a.j.forme - b.j.forme)[0];
-  const evts = [];
-  if (cuit && cuit.j.forme < 62 && changements < 3) evts.push('cuit');
-  evts.push('consigne', 'jaune');
-  const ev = rng.pick(evts);
+  const cuit = moi.onze.filter(o => o.poste !== 'GB').map(o => ({ o, j: joueur(moi, o.id), f: fraicheur(M, k, o.id) })).sort((a, b) => a.f - b.f)[0];
   foot.sifflet();
-  if (ev === 'cuit') {
+  if (cuit && cuit.f < 72 && changements < 3 && rng.chance(0.6)) {
     const i = await choice(`65e · ${esc(cuit.j.prenom)} ${esc(cuit.j.nom)} est cuit`, [
-      { t: 'Le remplacer', sub: 'Tu choisis qui entre.' }, { t: 'Le laisser finir', sub: 'Il connaît le système, mais il n\'avance plus (forme ' + Math.round(cuit.j.forme) + ' %).' }],
+      { t: 'Le remplacer', sub: 'Tu choisis qui entre.' }, { t: 'Le laisser finir', sub: 'Il connaît le système, mais il n\'avance plus (fraîcheur ' + cuit.f + ' %).' }],
     { intro: '<p class="muted">Ton adjoint te fait signe : il a les mains sur les hanches depuis dix minutes.</p>' });
     if (i === 0) return ajustements(G, M, k, changements, 'Changement');
     return changements;
   }
-  if (ev === 'jaune') {
-    const def = rng.pick(moi.onze.filter(o => o.poste === 'DEF' || o.poste === 'MIL')), j = joueur(moi, def.id);
-    const opts = [{ t: 'Lui demander de se calmer', sub: 'Il reste, mais un deuxième jaune est possible (1 chance sur 4).' }];
-    if (changements < 3) opts.unshift({ t: 'Le sortir tout de suite', sub: 'Plus de risque, un changement utilisé.' });
-    const i = await choice(`65e · Carton jaune pour ${esc(j.prenom)} ${esc(j.nom)}`, opts, { intro: '<p class="muted">Il est chaud comme la braise et l\'arbitre l\'a à l\'œil.</p>' });
-    if (opts[i].t.startsWith('Le sortir')) {
-      const rempl = moi.banc.map(id => joueur(moi, id)).sort((a, b) => (b.poste === def.poste) - (a.poste === def.poste) || b.niveau - a.niveau)[0];
-      if (rempl) { remplacer(M, k, def.id, rempl.id); toast(`${rempl.prenom} ${rempl.nom} remplace ${j.prenom} ${j.nom}.`); return changements + 1; }
-    } else if (rng.chance(0.25)) { M.dix[k] = true; moi.onze = moi.onze.filter(o => o.id !== def.id); await say(`Deuxième jaune ! ${j.prenom} ${j.nom} est expulsé. Vous finissez à dix.`, 'Arbitre'); }
-    return changements;
-  }
   const i = await choice('65e · Les joueurs attendent la consigne', [
-    { t: 'Tout pour l\'attaque', sub: 'Plus d\'occasions pour nous… et pour eux.' },
-    { t: 'Garder le résultat', sub: 'On ferme le jeu : moins d\'occasions des deux côtés.' },
-    { t: 'On ne change rien', sub: 'On continue comme ça.' }],
+    { t: 'Tout pour l\'attaque', sub: 'On monte, on presse, on joue vite. Plus d\'occasions… et de l\'espace dans notre dos.' },
+    { t: 'Garder le résultat', sub: 'Bloc bas, on dégage loin, on ne prend aucun risque.' },
+    { t: 'On ne change rien', sub: 'On continue comme ça.' },
+    { t: 'Faire un changement', sub: 'Style, curseurs ou remplacement.' }],
   { intro: `<p>Score : <b>${M.score[k]} - ${M.score[1 - k]}</b>. ${d > 0 ? 'Vous menez.' : d < 0 ? 'Vous êtes menés.' : 'Tout est encore possible.'}</p>` });
-  if (i === 0) { M.mods[k] = 1.4; M.mods[1 - k] = 1.25; }
-  if (i === 1) { M.mods[k] = 0.7; M.mods[1 - k] = 0.65; }
+  if (i === 0) majTactique(M, k, { passing: 0, tempo: 1, width: 1, line: 1, press: 1, cross: 1 });
+  if (i === 1) majTactique(M, k, { passing: 1, tempo: -1, width: -1, line: -1, press: -1, cross: -1 });
+  if (i === 3) return ajustements(G, M, k, changements, 'Ajustements');
   return changements;
 }
 

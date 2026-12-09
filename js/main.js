@@ -17,7 +17,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 

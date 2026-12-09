@@ -74,3 +74,16 @@ Résultats actuels (100 saisons, coach automatique qui choisit le style qui bat 
 ## Mettre en ligne chez Hostinger
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
+
+## v0.7 : moteur de match physique (foot-match-engine)
+
+Les matchs du coach sont joués par le moteur de `fredGob/foot-match-engine`, copié dans `js/engine/moteur/engine.js`
+par `node tools/importe-moteur.mjs ../chemin/foot-match-engine` (ne pas modifier la copie à la main).
+
+- `js/engine/physique.js` : niveau, poste et forme → 21 qualités ; style → tactique prédéfinie du moteur ; curseurs → largeur,
+  pressing, hauteur du bloc ; 4-5-1 → 4-2-3-1. Le bonus « façon RPG » (style contre style, maîtrise, jeu d'équipe, curseurs, moral)
+  s'ajoute aux qualités (`BONUS`), le niveau pèse via `ECHELLE`.
+- Vue du match en hauteur (on attaque vers le haut), vitesse ×1 = 90 min en 4 min 30, bouton « Avancer » jusqu'à la prochaine décision.
+- Mi-temps et 65e : style, curseurs et remplacements passent au moteur ; la fraîcheur affichée est celle du moteur.
+- Les autres matchs de la journée restent simulés par l'ancien moteur rapide (`js/engine/match.js`).
+- Réglage : `node tools/calibre.mjs staubin corbieres 24 direct direct` (variables `BC_ECHELLE`, `BC_BONUS`).

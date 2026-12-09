@@ -5,6 +5,7 @@ import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
 import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
 import { creerMatch, simulerMatch, noter, jouerTranche } from './match.js';
+import { creerMatchPhysique } from './physique.js';
 
 export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed);
@@ -103,10 +104,11 @@ export function side(G, i, tactique = null) {
     banc: bancAuto(club.joueurs, onze), ia: true, adapte: club.adapte };
 }
 
-export function preparerMatch(G, rng) {
+// physique : match joué par le moteur physique (foot-match-engine) ; sinon l'ancien moteur rapide (tests, équilibrage)
+export function preparerMatch(G, rng, physique = false) {
   const pm = prochainMatch(G);
   const a = side(G, pm.dom ? G.me : pm.adv), b = side(G, pm.dom ? pm.adv : G.me);
-  return { M: creerMatch(a, b, rng), k: pm.dom ? 0 : 1, pm };
+  return { M: physique ? creerMatchPhysique(a, b, rng) : creerMatch(a, b, rng), k: pm.dom ? 0 : 1, pm };
 }
 
 // IA à la mi-temps : un club « adaptable » qui est mené ou à égalité choisit un style qui bat le nôtre
