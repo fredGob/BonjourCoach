@@ -6,6 +6,7 @@ import { foot, sfx } from '../audio.js';
 import { say, narrate, choice, openPanel, closePanel, bind, whenClosed } from './dialogue.js';
 import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { ecusson } from './art.js';
+import { creerTerrain } from './terrain-match.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe,
   degatsMoyens, statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent } from '../engine/combat.js';
@@ -62,22 +63,23 @@ const pause = ms => wait(rapide.on ? Math.min(ms, 180) : ms);
 async function combat(G, M, k, connu) {
   const moi = M.sides[k], lui = M.sides[1 - k];
   $('match').classList.add('on');
-  $('bNous').innerHTML = ecusson(moi.club, 92); $('bEux').innerHTML = ecusson(lui.club, 92);
-  const carte = kk => {
-    const s = M.sides[kk], cr = M.crans[kk], pv = M.pv[kk], styleVu = kk === k || connu;
-    const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st]} ${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
-    return `<div class="bnom"><b>${esc(s.club.nom)}</b>${styleVu ? chipStyle(s.style) : '<span class="chip" style="background:#555">?</span>'}</div>
-      <div class="bpv"><span>PV</span><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
-      <div class="bpv bso"><span>Souffle</span><div class="bj"><div style="width:${souffle(M, kk)}%;background:#6a9ac8"></div></div><b>${Math.round(souffle(M, kk))}</b></div>
-      <div class="bcrans">${crans || '&nbsp;'}</div>`;
+  const T = creerTerrain($('mterrain'), M, k); T.demarrer(); window.__terrain = T;
+  const onResize = () => T.redim(); addEventListener('resize', onResize);
+  // bandeau d'une équipe : nom, style, jauge de PV, souffle, crans
+  const vu = [...M.pv], sv = [...M.score];   // PV et score affichés (mis à jour au fil des animations)   // PV affichés : ils descendent coup par coup pendant le tour
+  const equipe = kk => {
+    const s = M.sides[kk], cr = M.crans[kk], pv = vu[kk], styleVu = kk === k || connu, so = Math.round(souffle(M, kk));
+    const crans = Object.entries(cr).filter(([, v]) => v).map(([st, v]) => `<i class="${v > 0 ? 'good' : 'bad'}">${NOM_STAT[st].slice(0, 3)}${v > 0 ? '▲'.repeat(v) : '▼'.repeat(-v)}</i>`).join(' ');
+    return `<div class="beq${kk === k ? '' : ' eux'}"><div class="bnom">${ecusson(s.club, 20)}<b>${esc(s.club.court)}</b>${styleVu ? `<span class="chip" style="background:${STYLES[s.style].couleur}">${STYLES[s.style].court}</span>` : '<span class="chip" style="background:#555">?</span>'}</div>
+      <div class="bpv"><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
+      <div class="bpv bso"><div class="bj fin"><div style="width:${so}%;background:#6a9ac8"></div></div><small>${so}</small></div>
+      <div class="bcrans">${crans || '&nbsp;'}</div></div>`;
   };
   const maj = () => {
-    $('cNous').innerHTML = carte(k); $('cEux').innerHTML = carte(1 - k);
-    $('mscore').innerHTML = `<span>${esc(moi.club.court)}</span><b>${M.score[k]} - ${M.score[1 - k]}</b><span>${esc(lui.club.court)}</span><small>${M.fini ? 'Fin du match' : `${M.mitemps === 1 ? '1re' : '2e'} mi-temps · tour ${Math.min(TOURS, M.t + 1)}/${TOURS} · ${minute(M)}'`}</small>`;
+    $('mscore').innerHTML = `${equipe(k)}<div class="bsc"><b>${sv[k]} - ${sv[1 - k]}</b><small>${M.fini ? 'Fin' : `${M.mitemps === 1 ? '1re' : '2e'} m-t · tour ${Math.min(TOURS, M.t + 1)}/${TOURS}`}<br>${minute(M)}'</small></div>${equipe(1 - k)}`;
   };
   const dire = async (t, ms = 900) => { $('mlog').innerHTML = t; await pause(ms); };
-  const secouer = kk => { const el = $(kk === k ? 'bNous' : 'bEux'); el.classList.remove('touche'); void el.offsetWidth; el.classList.add('touche'); };
-  tap($('mlog'), () => { rapide.on = true; });
+  tap($('mlog'), () => { rapide.on = true; T.vitesse = 3; });
   maj();
   foot.sifflet();
   await dire(`Coup d'envoi ! ${esc(moi.club.nom)} contre ${esc(lui.club.nom)}.`, 1000);
@@ -90,41 +92,46 @@ async function combat(G, M, k, connu) {
       G.scout[G.semaine] = true; connu = true;
       const adapte = iaMiTemps(M, 1 - k, C.rng);
       await miTemps(G, M, k, adapte);
-      secondePeriode(M); maj();
+      secondePeriode(M); vu[0] = vu[1] = PV_MAX; T.placer(); T.coupEnvoi(); maj();
       if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`, 1100);
       foot.sifflet(); await dire('Deuxième combat ! Les jauges sont pleines.', 900);
     }
-    rapide.on = false;
+    rapide.on = false; T.vitesse = 1;
     const monChoix = await choisirAttaque(M, k, connu);
+    T.placer();
     const choix = []; choix[k] = monChoix; choix[1 - k] = choixIA(M, 1 - k);
     const evs = jouerTour(M, choix);
-    for (const e of evs) {
+    for (const [i, e] of evs.entries()) {
       const nous = e.k === k, nom = esc(M.sides[e.k].club.court);
       if (e.type === 'premier') await dire(`${nom} est ${nous ? 'plus rapide : vous jouez' : 'plus rapide : ils jouent'} en premier.`, 700);
       else if (e.type === 'attaque') {
-        await dire(`${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`, 700);
-        if (e.rate) { foot.rate(); await dire('C\'est raté !', 700); continue; }
+        $('mlog').innerHTML = `${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`;
+        const ko = evs.slice(i + 1).some(x => x.type === 'but' && x.k === e.k) && !evs.slice(i + 1).some(x => x.type === 'attaque' && x.k === e.k);
+        await T.attaque(e, ko);
+        if (e.rate) { foot.rate(); await dire('C\'est raté ! Ballon perdu.', 650); continue; }
         if (e.degats) {
-          foot.frappe(); secouer(1 - e.k); maj();
+          foot.frappe(); vu[1 - e.k] = Math.max(0, vu[1 - e.k] - e.degats); maj();
           await dire(`${e.genie ? '<b>Éclair de génie !</b> ' : ''}${e.degats} de dégâts.${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, 900);
         }
       } else if (e.type === 'cran') {
         maj(); foot.passe();
         await dire(`${e.k === k ? 'Notre' : 'Leur'} ${NOM_STAT[e.stat]} ${e.de > 0 ? 'monte' : 'baisse'}${Math.abs(e.de) > 1 ? ' beaucoup' : ''} !`, 800);
-      } else if (e.type === 'soin') { maj(); await dire(`${nous ? 'Vous récupérez' : `${nom} récupère`} ${e.pv} PV.`, 800); }
+      } else if (e.type === 'soin') { vu[e.k] = Math.min(PV_MAX, vu[e.k] + e.pv); maj(); await dire(`${nous ? 'Vous récupérez' : `${nom} récupère`} ${e.pv} PV.`, 800); }
       else if (e.type === 'but') {
-        await animationBut(e.k === k ? moi.club : lui.club);
-        maj();
+        await T.but(e.k, e.tid, M.sides[e.k].club);
+        vu[1 - e.k] = PV_MAX; sv[e.k]++; maj();
         const se = M.sides[e.k], t = joueur(se, e.tid), pj = e.pid ? joueur(se, e.pid) : null;
         if (navigator.vibrate) try { navigator.vibrate(nous ? [60, 40, 120] : 40); } catch (_) { /* rien */ }
         await dire(`<b>${e.min}' BUT ${nous ? 'pour nous' : 'pour ' + nom} !</b> ${esc(t.prenom)} ${esc(t.nom)}${pj ? `, passe de ${esc(pj.prenom[0])}. ${esc(pj.nom)}` : ''}. La jauge ${nous ? 'adverse' : 'de votre équipe'} revient à fond.`, 1800);
       }
     }
-    maj();
+    vu[0] = M.pv[0]; vu[1] = M.pv[1]; sv[0] = M.score[0]; sv[1] = M.score[1]; maj();
   }
   $('mact').innerHTML = '';
   foot.sifflet(3); maj();
+  removeEventListener('resize', onResize);
   await dire(`Fin du match : ${M.score[k]} - ${M.score[1 - k]}.`, 1300);
+  T.arreter();
 }
 
 // les 4 attaques de notre style, en 2 × 2 comme un menu de combat
@@ -144,39 +151,6 @@ function choisirAttaque(M, k, connu) {
       await whenClosed(true);
     });
     tap(el.querySelector('#bChg'), async () => { await changements(M, k, 'Changements'); res(choisirAttaque(M, k, connu)); });
-  });
-}
-
-// animation de but : le ballon part dans le filet, le filet se gonfle, « BUT ! »
-export function animationBut(club) {
-  const cv = $('mcv'), cx = cv.getContext('2d'), r = cv.parentElement.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-  cv.width = r.width * d; cv.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0);
-  const W = r.width, H = r.height, gw = Math.min(W * 0.78, 300), gh = gw * 0.38, gx = (W - gw) / 2, gy = H * 0.22;
-  foot.but(); cv.style.display = 'block';
-  return new Promise(ok => {
-    const t0 = performance.now(), D = rapide.on ? 900 : 1900;
-    const f = now => {
-      const t = Math.min(1, (now - t0) / D), u = Math.min(1, t / 0.45), gonfle = t > 0.45 ? Math.sin(Math.min(1, (t - 0.45) / 0.3) * Math.PI) : 0;
-      cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(10,20,12,.55)'; cx.fillRect(0, 0, W, H);
-      // filet
-      cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1;
-      for (let i = 0; i <= 14; i++) { const x = gx + gw * i / 14, b = gonfle * 10 * Math.sin(Math.PI * i / 14); cx.beginPath(); cx.moveTo(x, gy - b); cx.lineTo(x, gy + gh); cx.stroke(); }
-      for (let j = 0; j <= 6; j++) { const y = gy + gh * j / 6; cx.beginPath(); cx.moveTo(gx, y - gonfle * 6 * (1 - j / 6)); cx.quadraticCurveTo(gx + gw / 2, y - gonfle * 16 * (1 - j / 6), gx + gw, y - gonfle * 6 * (1 - j / 6)); cx.stroke(); }
-      cx.strokeStyle = '#fff'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(gx, gy + gh); cx.lineTo(gx, gy); cx.lineTo(gx + gw, gy); cx.lineTo(gx + gw, gy + gh); cx.stroke();
-      cx.fillStyle = '#3f7a3a'; cx.fillRect(0, gy + gh, W, H - gy - gh);
-      // ballon : du bas de l'écran vers la lucarne
-      const bx = W / 2 + (gx + gw * 0.78 - W / 2) * u, by = H * 0.95 + (gy + gh * 0.3 - H * 0.95) * u - Math.sin(u * Math.PI) * 40, br = 14 - 6 * u;
-      cx.fillStyle = 'rgba(0,0,0,.3)'; cx.beginPath(); cx.ellipse(bx, gy + gh + 6 + (H * 0.95 - gy - gh) * (1 - u), br, br * 0.4, 0, 0, 7); cx.fill();
-      cx.fillStyle = '#fff'; cx.strokeStyle = '#111'; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(bx, by, br, 0, 7); cx.fill(); cx.stroke();
-      if (t > 0.45) {
-        const sc = 0.6 + 0.4 * Math.min(1, (t - 0.45) / 0.2);
-        cx.save(); cx.translate(W / 2, H * 0.78); cx.scale(sc, sc);
-        cx.font = 'bold 54px Georgia,serif'; cx.textAlign = 'center'; cx.lineWidth = 6; cx.strokeStyle = club.c1; cx.strokeText('BUT !', 0, 0); cx.fillStyle = '#ffe680'; cx.fillText('BUT !', 0, 0);
-        cx.restore();
-      }
-      if (t < 1) requestAnimationFrame(f); else { cv.style.display = 'none'; ok(); }
-    };
-    requestAnimationFrame(f);
   });
 }
 
