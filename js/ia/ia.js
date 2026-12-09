@@ -65,7 +65,7 @@ async function demander(prompt, valider) {
 
 const propre = (t, max = 260) => typeof t === 'string' ? t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
-const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. N'invente aucun chiffre qui n'est pas dans les données.`;
+const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
 
 // ------------------------------------------------------------------ échange avec un joueur
 // ctx : { canal: 'sms'|'vestiaire', joueur:{...}, club, situation, cas, effets:[...], initiative:bool }

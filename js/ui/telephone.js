@@ -181,7 +181,7 @@ function conversation(id) {
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
   const ecrit = j && !(f.ia && f.ia.jour === tampon(G)) && (iaEnCours === f.id || lancerIA(G, f, j));
   let reps = reponses(G, f);
-  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), effet: () => { const bilan = Parole.appliquer(G, j, o.effet); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
+  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
   if (ecrit) reps = [];
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';

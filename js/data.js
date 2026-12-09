@@ -69,6 +69,7 @@ export const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi
 
 // petites répliques des joueurs dans le vestiaire, selon leur état
 export const REPLIQUES = {
+  avantSaison: ['Bienvenue coach ! On a hâte de voir ce que vous allez changer.', 'La prépa a piqué cet été… mais je suis prêt pour la reprise.', 'Alors coach, on démarre comment ? Les gars se demandent qui va jouer.', 'On m\'a dit que vous aimiez le jeu au sol. Ça change de l\'ancien coach !'],
   fatigue: ['J\'ai les jambes en bois, coach. Doucement sur les séances.', 'Je suis rincé. Le boulot plus l\'entraînement, ça pique.'],
   moralBas: ['Je ne sais pas si vous comptez sur moi, coach…', 'Pas facile en ce moment. J\'ai besoin de jouer.'],
   moralHaut: ['Je me sens bien, coach ! Mettez-moi dimanche.', 'Ça tourne bien en ce moment, on lâche rien !'],

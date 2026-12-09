@@ -16,7 +16,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -57,6 +57,7 @@ function pnj() {
 // la personne qui parle est mise en lumière dans le complexe (si elle y est)
 function parleur(nom) {
   const G = C.G; if (!G || !nom) return null;
+  nom = nom.replace(' ✦', ''); // ✦ : réplique écrite par l'IA
   const sc = SCENARIOS[G.clubId], club = S.monClub(G);
   return pnj().find(n => n.id === 'adjoint' ? nom === ADJOINT.nom
     : n.id === 'intendante' ? nom === INTENDANTE.nom
@@ -105,6 +106,7 @@ async function seance() {
   const mode = await choice('Qui dirige ?', [{ t: 'Je dirige la séance', sub: 'Mini-jeu de 30 secondes : 0 à 3 étoiles.' }, { t: 'Momo dirige', sub: 'Séance standard, 2 étoiles d\'office.' }]);
   const etoiles = mode === 0 ? await jouerMiniJeu(theme, T, club) : 2;
   const r = S.faireSeance(G, theme, etoiles, intense);
+  G.moi.derniere = { theme: T.nom, etoiles, intense, semaine: G.semaine };
   persist(true); M.majHud();
   await say([
     `${'★'.repeat(etoiles)}${'☆'.repeat(3 - etoiles)} Séance ${T.nom.toLowerCase()} terminée.`,
@@ -124,7 +126,7 @@ async function intendante() {
     'Pour finir ta journée, tu passes par ton bureau ou par le portail du parking.',
   ];
   const lignes = await enAttente(INTENDANTE.nom, IA.repliqueStaff('intendante', 'Josiane, intendante et bénévole historique du club, bavarde, connaît tout le monde, mémoire du club', Parole.situation(G, C.rng), `Le coach te croise au club. Donne-lui des nouvelles du club ou des joueurs et glisse ce conseil de jeu, reformulé : « ${conseils[(G.semaine + G.jour) % conseils.length]} »`));
-  if (lignes) return say(lignes.map(esc), INTENDANTE.nom);
+  if (lignes) return say(lignes.map(esc), INTENDANTE.nom + ' ✦');
   await say([
     `Bonjour coach ! On est ${JOURS[G.jour].toLowerCase()}. Dimanche, on ${pm.dom ? 'reçoit' : 'va chez'} ${esc(pm.club.nom)}.`,
     G.semaine > 0 ? `Au classement, on est ${r === 1 ? '<b>premiers</b>' : `<b>${r}es</b>`}.` : 'La saison n\'a pas encore commencé, tout est possible !',
@@ -140,7 +142,7 @@ async function president() {
     : `${r}es… Il va falloir réagir, coach.`;
   const perso = { staubin: 'Gérard Lemoine, président usé et attachant d\'un club centenaire menacé de disparaître', montclar: 'Victor Castagnac, président riche, mégalo et impatient', tilleuls: 'Nadia Ferrand, présidente chaleureuse d\'une équipe de copains' }[G.clubId];
   const lignes = await enAttente(sc.president.nom, IA.repliqueStaff('president', perso, Parole.situation(G, C.rng), `Le coach passe dans ton bureau. Dis-lui ce que tu penses de la situation sportive, en rappelant l'objectif (${sc.objectif}).`));
-  await say(lignes ? lignes.map(esc) : [etat, `Rappel de l'objectif : ${sc.objectif}`], nom);
+  await say(lignes ? lignes.map(esc) : [etat, `Rappel de l'objectif : ${sc.objectif}`], lignes ? nom + ' ✦' : nom);
   if (G.moi.faveur === G.semaine) return say('On a déjà parlé cette semaine. Au travail !', nom);
   if (G.moi.bureauJour) return say('Revenez demain, j\'ai une réunion avec la mairie.', nom);
   const f = sc.faveur;
@@ -156,7 +158,8 @@ async function parlerJoueur(jid) {
   const G = C.G, club = S.monClub(G), j = club.joueurs.find(x => x.id === jid), r = C.rng;
   const nom = `${j.prenom} ${j.nom}`;
   let l;
-  if (j.forme < 60) l = r.pick(REPLIQUES.fatigue);
+  if (G.semaine === 0 && j.forme >= 60) l = r.pick(REPLIQUES.avantSaison);
+  else if (j.forme < 60) l = r.pick(REPLIQUES.fatigue);
   else if (j.moral <= 1) l = r.pick(REPLIQUES.moralBas);
   else if (j.moral >= 3) l = r.pick(REPLIQUES.moralHaut);
   else if (r.chance(0.35)) { const s = S.prochainMatch(G).club.style; l = REPLIQUES.info(r.chance(0.7) ? STYLES[s].nom : STYLES[r.pick(CYCLE)].nom); }
@@ -165,10 +168,10 @@ async function parlerJoueur(jid) {
   // dialogue écrit par l'IA si elle est disponible : le joueur parle, le coach choisit sa réponse, le jeu applique l'effet
   const ia = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r));
   if (ia) {
-    await say([fiche + esc(ia.replique)], nom);
+    await say([fiche + esc(ia.replique)], nom + ' ✦');
     const i = await choice(`Répondre à ${esc(j.prenom)}`, ia.options.map(o => ({ t: esc(o.t) })));
-    const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet);
-    await say([esc(o.reaction)], nom);
+    const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t);
+    await say([esc(o.reaction)], nom + ' ✦');
     if (bilan) await say(bilan);
     persist(); return;
   }

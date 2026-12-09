@@ -40,6 +40,12 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 - Moteurs : sur claude.ai, le prototype interroge Claude directement ; plus tard, un relais sur le serveur (`IA_RELAIS`) gardera la clé d'API. Sans réseau ou sans IA, on retombe sur les répliques écrites. Réglage oui/non sur l'écran titre.
 - Modèle local sur téléphone : écarté pour l'instant (décembre 2026). Les essais publiés montrent des échecs sur iPhone et environ 4 s avant le premier mot, 9 mots par seconde sur un Android récent, pour 700 Mo à télécharger. L'API Prompt de Chrome (Gemini Nano) n'est pas disponible sur mobile.
 
+## Version 0.5
+
+- Écran tactique refait : onglets « Composition » (le onze sur un terrain, banc, non convoqués) et « Style de jeu ». Toucher un joueur puis un autre pour échanger, bandeau « sélectionné » avec Annuler.
+- Faire défiler une liste au doigt ne sélectionne plus rien (`tap` dans `js/ctx.js` ignore un doigt qui a glissé de plus de 10 px).
+- Dialogues IA : contexte plus juste (avant la 1re journée, l'IA ne parle ni de résultats ni de forme du moment), résultats récents, dernière séance, souvenirs des 3 dernières discussions avec le coach. Les répliques IA sont marquées ✦.
+
 ## Organisation du code
 
 | Dossier | Contenu |
