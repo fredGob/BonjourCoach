@@ -24,6 +24,13 @@ export function say(lines, who = '', narre = false) {
   });
 }
 export const narrate = lines => say(lines, '', true);
+// pendant que l'IA réfléchit : la boîte de dialogue affiche « … » (non cliquable), puis la promesse se résout
+export async function enAttente(who, promesse) {
+  const d = $('dlg'); d.classList.add('on'); d.classList.remove('narre');
+  $('dlgWho').textContent = who || ''; $('dlgTxt').innerHTML = '<span class="ecrit">…</span>';
+  try { dlgHooks.parleur?.(who || null); } catch (e) { /* rien */ }
+  try { return await promesse; } finally { if (!dlgNext) d.classList.remove('on'); }
+}
 $('dlg').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); advance(); });
 
 let closed1 = null, closed2 = null;

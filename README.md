@@ -9,7 +9,7 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 ## Contenu du jalon 1
 
 - 3 clubs et 3 scénarios au départ : FC Saint-Aubin (le club en sursis, top 4 sinon disparition), Olympique Montclar (le président mégalo, top 2 à la 11e journée sinon renvoi), AS Les Tilleuls (l'équipe de copains, fatigue plus rapide).
-- Championnat de 12 clubs, 22 journées aller-retour, 20 joueurs par club (16 de la v0.1 à la v0.2) (poste, niveau, forme, moral).
+- Championnat de 12 clubs, 22 journées aller-retour, 18 joueurs par club (16 de la v0.1 à la v0.2) (poste, niveau, forme, moral).
 - Le complexe vu de dessus : terrain d'entraînement (Momo, l'adjoint), vestiaire (joueurs), bureau du coach (tableau tactique, écran vidéo, bureau), bureau du président, tableau d'affichage, parking.
 - 5 styles en cycle, chacun bat les deux suivants : Possession → Bloc bas → Jeu direct → Contre-attaque → Pressing haut → Possession. Maîtrise par style, jeu d'équipe, 3 curseurs, 5 formations.
 - Semaine lundi-samedi : 3 séances maximum, 1 action de bureau par jour (scouting ou président), discussions libres. Fatigue : une séance coûte 10 (normale) ou 18 (intense) de forme, on en récupère 9 par jour.
@@ -30,7 +30,15 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 - Murs sombres avec un contour épais, portes claires : on voit par où passer.
 - Plus de liseré coloré à gauche (styles de la tactique, classement) : pastille de couleur et ligne pointillée à la place.
 - Bouton « Finir la journée » en bas de l'écran ; Momo l'explique au début et après la première séance.
-- Effectif de 20 joueurs : 11 titulaires, 5 remplaçants (`NB_REMPLACANTS` dans `js/engine/saison.js`), 4 non convoqués. Un non-convoqué perd 1 cran de moral et peut écrire au coach le lundi.
+- Effectif de 18 joueurs : 11 titulaires, 3 remplaçants (règle du district) (`NB_REMPLACANTS` dans `js/engine/saison.js`), 4 non convoqués. Un non-convoqué perd 1 cran de moral et peut écrire au coach le lundi.
+
+## Version 0.4 : dialogues écrits par une IA
+
+- Feuille de match du district : 3 remplaçants (`NB_REMPLACANTS`), effectif de 18.
+- Les joueurs (vestiaire et téléphone), le président et Josiane parlent avec des phrases écrites par une IA à partir de l'état du jeu (forme, moral, statut, caractère et métier du joueur, classement, adversaire).
+- Le coach choisit parmi 2 ou 3 réponses proposées. **L'IA écrit, le jeu décide** : chaque réponse porte un effet pris dans une liste fermée (`encourager`, `promettre`, `recadrer`, `neutre`, voir `js/ia/ia.js`), appliqué par `js/ia/parole.js`. L'ordre des réponses est mélangé.
+- Moteurs : sur claude.ai, le prototype interroge Claude directement ; plus tard, un relais sur le serveur (`IA_RELAIS`) gardera la clé d'API. Sans réseau ou sans IA, on retombe sur les répliques écrites. Réglage oui/non sur l'écran titre.
+- Modèle local sur téléphone : écarté pour l'instant (décembre 2026). Les essais publiés montrent des échecs sur iPhone et environ 4 s avant le premier mot, 9 mots par seconde sur un Android récent, pour 700 Mo à télécharger. L'API Prompt de Chrome (Gemini Nano) n'est pas disponible sur mobile.
 
 ## Organisation du code
 

@@ -7,12 +7,12 @@ export const PLAFOND_PROGRES = 3;     // points de niveau gagnés au maximum sur
 export const XP_NIVEAU = 100;         // expérience pour un point de niveau
 export const RECUP_JOUR = 9;          // forme regagnée par jour
 export const COUT_MATCH = 27;         // forme perdue par un titulaire
-export const NB_REMPLACANTS = 5;      // remplaçants sur la feuille de match (les autres ne sont pas convoqués)
+export const NB_REMPLACANTS = 3;      // remplaçants sur la feuille de match (les autres ne sont pas convoqués)
 
-// 20 joueurs par club : 11 titulaires + 5 remplaçants sur la feuille, 4 non convoqués chaque dimanche
-const POSTES = ['GB', 'GB', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT', 'ATT', 'ATT'];
-const NUMS = [1, 16, 2, 3, 4, 5, 13, 14, 17, 6, 8, 10, 7, 15, 18, 19, 9, 11, 12, 20];
-const TITULAIRES = [0, 2, 3, 4, 5, 9, 10, 11, 12, 16, 17];
+// 18 joueurs par club : 11 titulaires + 3 remplaçants sur la feuille (règle du district), 4 non convoqués chaque dimanche
+const POSTES = ['GB', 'GB', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT', 'ATT', 'ATT'];
+const NUMS = [1, 16, 2, 3, 4, 5, 13, 14, 6, 8, 10, 7, 15, 17, 9, 11, 12, 18];
+const TITULAIRES = [0, 2, 3, 4, 5, 8, 9, 10, 11, 14, 15];
 
 export function creerEffectif(club, rng, uid) {
   const vus = new Set();

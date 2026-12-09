@@ -7,6 +7,8 @@ import { openPanel, closePanel } from './dialogue.js';
 import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
+import * as Parole from '../ia/parole.js';
+import { iaActive } from '../ia/ia.js';
 
 export const SMS = {
   fatigue: ['Coach, je suis cuit 😮‍💨 Grosse journée au boulot, j\'ai plus de jambes.', 'J\'ai les cuisses en béton depuis la dernière séance…'],
@@ -27,11 +29,14 @@ function fil(G, id, nom, type, jid) {
   return t.fils[id];
 }
 function poster(G, f, de, texte, { lu = false } = {}) {
-  f.msgs.push({ de, t: texte, s: G.semaine, j: G.jour });
+  const m = { de, t: texte, s: G.semaine, j: G.jour };
+  f.msgs.push(m);
   if (f.msgs.length > 40) f.msgs.splice(0, f.msgs.length - 40);
   f.maj = G.semaine * 7 + G.jour + f.msgs.length / 1000;
   if (de !== 'moi' && !lu) f.nonLu++;
+  return m;
 }
+const tampon = G => G.semaine * 7 + G.jour;
 const nomJ = j => `${j.prenom} ${j.nom}`;
 const filJoueur = (G, j) => fil(G, j.id, nomJ(j), 'joueur', j.id);
 export function nonLus(G) { return G?.tel ? Object.values(G.tel.fils).reduce((s, f) => s + f.nonLu, 0) : 0; }
@@ -52,7 +57,7 @@ export function recevoir(G, rng) {
   if (G.jour === 0) {
     // les joueurs écartés dimanche viennent demander des comptes
     const ecartes = club.joueurs.filter(j => j.nonConvoque === G.semaine - 1).sort((a, b) => a.moral - b.moral).slice(0, 2);
-    for (const j of ecartes) { const f = filJoueur(G, j); poster(G, f, 'eux', rng.pick(SMS.nonConvoque)); f.rep = 'nonConvoque'; }
+    for (const j of ecartes) { const f = filJoueur(G, j); poster(G, f, 'eux', rng.pick(SMS.nonConvoque)).attente = 'nonConvoque'; f.rep = 'nonConvoque'; f.ia = null; }
   }
   if (G.jour === 5) {
     const gr = fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe');
@@ -70,9 +75,11 @@ export function recevoir(G, rng) {
     else { j = rng.pick(club.joueurs); cas = rng.chance(0.4) ? 'rumeur' : rng.chance(0.6) ? 'retard' : 'content'; }
     if (deja.has(j.id)) continue; deja.add(j.id);
     const f = filJoueur(G, j);
-    if (cas === 'rumeur') { const s = rng.chance(0.7) ? pm.club.style : rng.pick(CYCLE); poster(G, f, 'eux', SMS.rumeur(`<b>${STYLES[s].nom}</b>`)); }
-    else poster(G, f, 'eux', rng.pick(SMS[cas]));
-    f.rep = cas;
+    let m;
+    if (cas === 'rumeur') { const s = rng.chance(0.7) ? pm.club.style : rng.pick(CYCLE); m = poster(G, f, 'eux', SMS.rumeur(`<b>${STYLES[s].nom}</b>`)); }
+    else m = poster(G, f, 'eux', rng.pick(SMS[cas]));
+    m.attente = cas; // l'IA réécrira ce message à l'ouverture (sinon on garde le texte écrit)
+    f.rep = cas; f.ia = null;
   }
   return nonLus(G) - avant;
 }
@@ -138,7 +145,7 @@ function liste() {
   const fils = Object.values(G.tel.fils).sort((a, b) => b.maj - a.maj);
   const p = openPanel(`<div class="tel"><div class="thead"><b>Messages</b><small>${JOURS[G.jour]} · semaine ${G.semaine + 1}</small></div>
     <div class="tlist">${fils.map(f => { const m = f.msgs[f.msgs.length - 1];
-      return `<button class="tfil" data-f="${esc(f.id)}">${avatar(f, club)}<span class="tn"><b>${esc(f.nom)}</b><small>${m ? (m.de === 'moi' ? 'Toi : ' : f.type === 'groupe' ? esc(m.de) + ' : ' : '') + m.t.replace(/<[^>]+>/g, '') : '<i>Pas encore de message</i>'}</small></span>${f.nonLu ? `<span class="tnl">${f.nonLu}</span>` : ''}</button>`; }).join('')}</div>
+      return `<button class="tfil" data-f="${esc(f.id)}">${avatar(f, club)}<span class="tn"><b>${esc(f.nom)}</b><small>${m ? (m.attente && iaActive() ? '💬 Nouveau message' : (m.de === 'moi' ? 'Toi : ' : f.type === 'groupe' ? esc(m.de) + ' : ' : '') + m.t.replace(/<[^>]+>/g, '')) : '<i>Pas encore de message</i>'}</small></span>${f.nonLu ? `<span class="tnl">${f.nonLu}</span>` : ''}</button>`; }).join('')}</div>
     <button class="btn small tnew" id="tNew">✎ Écrire à un joueur</button></div>`, { keep: vue === 'liste' });
   vue = 'liste';
   p.querySelectorAll('[data-f]').forEach(el => tap(el, () => { sfx.menu(); conversation(el.dataset.f); }));
@@ -153,17 +160,36 @@ function contacts() {
   p.querySelectorAll('[data-j]').forEach(el => tap(el, () => { sfx.menu(); const j = club.joueurs.find(x => x.id === el.dataset.j); conversation(filJoueur(G, j).id); }));
 }
 
+// l'IA écrit le message du joueur et les réponses possibles du coach (une seule fois par message)
+let iaEnCours = null;
+function lancerIA(G, f, j) {
+  const m = f.msgs[f.msgs.length - 1], cas = m?.attente || (f.rep ? null : 'initiative');
+  if (!cas || iaEnCours === f.id || !iaActive() || f.iaEchec === tampon(G)) return false;
+  if (cas === 'initiative' && j.parle === G.semaine) return false;
+  iaEnCours = f.id;
+  Parole.echange(G, j, 'sms', cas, C.rng).then(r => {
+    if (r) { if (cas !== 'initiative') m.t = esc(r.replique); f.ia = { jour: tampon(G), options: r.options }; }
+    else f.iaEchec = tampon(G);
+    if (m) delete m.attente;
+  }).finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
+  return true;
+}
+
 function conversation(id) {
   const G = C.G, club = S.monClub(G), f = G.tel.fils[id];
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
-  const reps = reponses(G, f);
+  const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
+  const ecrit = j && !(f.ia && f.ia.jour === tampon(G)) && (iaEnCours === f.id || lancerIA(G, f, j));
+  let reps = reponses(G, f);
+  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), effet: () => { const bilan = Parole.appliquer(G, j, o.effet); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
+  if (ecrit) reps = [];
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
-    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.t}</div>`;
+    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}</div>`;
   }).join('') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
   const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b></div>
     <div class="tmsgs" id="tMsgs">${bulles}</div>
-    <div class="treps">${reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
+    <div class="treps">${reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${ecrit ? (f.msgs[f.msgs.length - 1]?.attente ? `${esc(j.prenom)} écrit…` : 'Tu réfléchis à ce que tu vas lui écrire…') : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
   vue = id;
   const box = p.querySelector('#tMsgs'); box.scrollTop = box.scrollHeight;
   tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
