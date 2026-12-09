@@ -43,49 +43,58 @@ test('une saison complète se joue jusqu\'au bout', () => {
   assert.ok(W.verdict(G).fin);
 });
 
-// ---- match au tour par tour
+// ---- match au tour par tour autour du porteur du ballon
 import * as K from '../js/engine/combat.js';
 function unMatch(seed) {
   const G = W.nouvellePartie(1, 'staubin', seed), rng = makeRng(seed);
   return { G, rng, ...W.preparerMatch(G, rng) };
 }
-test('tour par tour : alternance, 6 actions par équipe et par mi-temps, coups limités', () => {
+test('le ballon est toujours dans les pieds d\'un joueur de l\'équipe qui attaque', () => {
   const { M } = unMatch(4);
-  const parEquipe = [0, 0];
   while (!M.fini) {
-    if (K.estMiTemps(M)) { assert.deepEqual(parEquipe, [K.TOURS, K.TOURS]); K.secondePeriode(M); }
-    const k = K.tourDe(M); parEquipe[k]++;
-    const c = K.choixIA(M, k);
-    assert.ok(M.coups[c.id] > 0);
-    K.jouerAction(M, k, c.id, c.act);
-    for (const v of Object.values(M.coups)) assert.ok(v >= 0);
+    if (K.estMiTemps(M)) K.secondePeriode(M);
+    const b = M.balle;
+    assert.ok(M.sides[b.k].onze.some(o => o.id === b.id), 'porteur dans le onze');
+    for (const p of Object.values(M.pos)) assert.ok(p[0] >= 0 && p[0] <= K.LARGEUR && p[1] >= 0 && p[1] <= K.LONGUEUR, 'joueur sur le terrain');
+    K.jouerIA(M);
   }
-  assert.deepEqual(parEquipe, [2 * K.TOURS, 2 * K.TOURS]);
+  assert.equal(M.t, 2 * K.TOURS);
 });
-test('tour par tour : jouer hors de son tour ou sans coup est refusé', () => {
-  const { M } = unMatch(5);
-  const autre = 1 - K.tourDe(M), id = M.sides[autre].onze.find(o => o.poste !== 'GB').id;
-  assert.throws(() => K.jouerAction(M, autre, id, K.actionsDe(K.joueur(M.sides[autre], id))[0]));
-});
-test('efficacité des types : super efficace ×1,5, peu efficace ×0,6', () => {
-  assert.equal(K.efficacite('pressing', 'possession'), 1.5);
-  assert.equal(K.efficacite('possession', 'pressing'), 0.6);
-  assert.equal(K.efficacite('bloc', 'bloc'), 1);
-});
-test('chaque joueur de champ a 3 actions, le gardien aucune', () => {
-  const { M } = unMatch(6);
-  for (const c of K.choixPossibles(M, 0)) assert.equal(c.actions.length, 3);
-  assert.ok(!K.choixPossibles(M, 0).some(c => c.poste === 'GB'));
-});
-test('une jauge à zéro donne une occasion (but ou arrêt), puis la défense se replace', () => {
-  let vu = false;
-  for (let s = 1; s < 30 && !vu; s++) {
+test('passe réussie : le coéquipier devient porteur ; ratée : l\'adversaire récupère', () => {
+  let vuOk = false, vuKo = false;
+  for (let s = 1; s < 20 && !(vuOk && vuKo); s++) {
     const { M } = unMatch(s);
-    while (!M.fini && !vu) {
+    while (!M.fini && !(vuOk && vuKo)) {
       if (K.estMiTemps(M)) K.secondePeriode(M);
-      const k = K.tourDe(M), c = K.choixIA(M, k), evs = K.jouerAction(M, k, c.id, c.act);
-      if (evs[0].casse) { vu = true; assert.ok(['but', 'arret'].includes(evs[1].type)); assert.equal(M.jauges[1 - k][evs[0].cible], K.JAUGE_MAX); }
+      const op = K.options(M); if (!op.passes.length) { K.jouerIA(M); continue; }
+      const k = M.balle.k, cible = op.passes[0].id, evs = K.jouer(M, 'passe', cible, 'couper');
+      if (evs[0].ok) { vuOk = true; assert.equal(M.balle.id, cible); assert.equal(M.balle.k, k); }
+      else { vuKo = true; assert.equal(M.balle.k, 1 - k); assert.equal(evs[1].type, 'recup'); }
     }
   }
-  assert.ok(vu);
+  assert.ok(vuOk && vuKo);
+});
+test('les consignes défensives contrent chacune une action', () => {
+  const { M } = unMatch(7);
+  // on amène le ballon près du but adverse pour pouvoir tout tenter
+  let n = 0;
+  while ((!K.options(M).frappe || !K.options(M).passes.length) && n++ < 400) { if (K.estMiTemps(M)) K.secondePeriode(M); if (M.fini) break; K.jouerIA(M); }
+  const cible = K.options(M).passes[0].id;
+  assert.ok(K.chance(M, 'dribble', null, 'presser') < K.chance(M, 'dribble', null, 'couper'));
+  assert.ok(K.chance(M, 'passe', cible, 'couper') <= K.chance(M, 'passe', cible, 'presser'));
+  assert.ok(K.chance(M, 'frappe', null, 'proteger') < K.chance(M, 'frappe', null, 'couper'));
+});
+test('le gardien ne dribble pas et ne frappe pas', () => {
+  const { M } = unMatch(8);
+  let vu = false;
+  while (!M.fini && !vu) {
+    if (K.estMiTemps(M)) K.secondePeriode(M);
+    if (M.sides[M.balle.k].onze.find(o => o.id === M.balle.id).poste === 'GB') { const op = K.options(M); assert.ok(!op.dribble && !op.frappe); vu = true; }
+    K.jouerIA(M);
+  }
+});
+test('un match fait entre 1,5 et 4 buts en moyenne', () => {
+  let buts = 0;
+  for (let s = 0; s < 40; s++) { const { M } = unMatch(100 + s); K.finirMatch(M); buts += M.score[0] + M.score[1]; }
+  assert.ok(buts / 40 > 1.5 && buts / 40 < 4, `moyenne ${buts / 40}`);
 });

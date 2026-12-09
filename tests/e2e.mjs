@@ -14,24 +14,30 @@ async function dialogues(max = 30) { for (let i = 0; i < max; i++) { if (!(await
 async function choisir(txt, top = true) { const b = page.locator(`#${top ? 'panel2' : 'panel'} button`, { hasText: txt }).first(); await b.click(); await wait(250); }
 async function teleport(x, y, dir) { await page.evaluate(([x, y, dir]) => window.__coach.W.placer(x, y, dir), [x, y, dir]); await wait(150); }
 async function A() { await page.locator('#bA').dispatchEvent('pointerdown'); await wait(350); }
-// joue un combat au tour par tour : on choisit un joueur puis sa première action (une fois sur trois, l'adjoint choisit)
-async function jouerCombat(nom, max = 400) {
+// joue un combat au tour par tour : en attaque, on touche un coéquipier (passe) ou on dribble / frappe ; en défense, une consigne
+async function jouerCombat(nom, max = 600) {
   let n = 0;
   for (let i = 0; i < max; i++) {
     if (await page.locator('#ov2.on').count()) { await shot(`${nom}-choix-${i}`); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
     if (await page.locator('#ov.on #aGo').count()) { await shot(`${nom}-mitemps`); await page.locator('#aGo').click(); await wait(300); continue; }
     if (await page.locator('#ov.on .notes').count() || !(await page.locator('#match.on').count())) return n;
     if (await page.locator('#dlg.on').count()) { await page.locator('#dlg').click(); await wait(200); continue; }
-    const libre = page.locator('#mact [data-id]:not([disabled])');
-    if (await libre.count()) {
-      n++;
-      if (n % 3 === 0) { await page.locator('#mAuto').click(); await wait(300); continue; }
-      await libre.nth(n % (await libre.count())).click(); await wait(250);
-      if (n === 1) await shot(`${nom}-joueurs`);
-      continue;
+    if (await page.locator('#mact [data-c]').count()) {          // défense
+      n++; if (n === 2) await shot(`${nom}-defense`);
+      await page.locator('#mact [data-c]').nth(n % 3).click(); await wait(300); continue;
     }
-    if (await page.locator('#mact [data-a]').count()) { if (n === 1) await shot(`${nom}-actions`); await page.locator('#mact [data-a]').first().click(); await wait(300); if (n === 2) await shot(`${nom}-action`); continue; }
-    await page.locator('#mlog').click().catch(() => {}); await wait(300);
+    if (await page.locator('#mact #mAuto').count()) {            // attaque
+      n++; if (n === 1) await shot(`${nom}-attaque`);
+      const cibles = JSON.parse(await page.locator('#mcv').getAttribute('data-cibles') || '[]');
+      const frappe = page.locator('#mact [data-a="frappe"]');
+      if (await frappe.count() && n % 2) { await frappe.click(); }
+      else if (cibles.length && n % 4 !== 0) {
+        const box = await page.locator('#mcv').boundingBox(), c = cibles.sort((a, b) => a[1] - b[1])[0];      // le plus avancé
+        await page.mouse.click(box.x + c[0], box.y + c[1]);
+      } else await page.locator('#mAuto').click();
+      await wait(300); if (n === 3) await shot(`${nom}-action`); continue;
+    }
+    await wait(300);
   }
   throw new Error('combat trop long');
 }

@@ -4,7 +4,7 @@ import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
 import { creerSaison, creerEffectif, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
-import { creerMatch, simulerMatch, noter, ACTIONS } from './combat.js';
+import { creerMatch, simulerMatch, noter } from './combat.js';
 
 export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed);
@@ -94,17 +94,20 @@ export function preparerEntrainement(G, rng) {
 export function finirEntrainement(G, M, k) {
   const club = monClub(G), sc = scenario(G), res = { maitrise: {}, je: 0, montees: [], xp: {} };
   const gagne = M.score[k] > M.score[1 - k];
+  // chaque action réussie fait travailler le style qui lui ressemble ; chaque ballon récupéré, le pressing ou le bloc bas
+  const styleDe = e => e.act === 'passe' ? (Math.hypot(e.vers[0] - e.de[0], e.vers[1] - e.de[1]) >= 26 ? 'direct' : 'possession') : e.act === 'dribble' ? 'contre' : 'direct';
+  const gagnerStyle = (t, g) => { const avant = club.maitrise[t]; club.maitrise[t] = gagnerMaitrise(avant, g); res.maitrise[t] = (res.maitrise[t] || 0) + club.maitrise[t] - avant; };
+  let derniere = null;
   for (const e of M.events) {
-    if (e.type !== 'action' || e.k !== k || !e.ok) continue;
-    const t = ACTIONS[e.act].type, avant = club.maitrise[t];
-    club.maitrise[t] = gagnerMaitrise(avant, 1.1);
-    res.maitrise[t] = (res.maitrise[t] || 0) + club.maitrise[t] - avant;
+    if (e.type === 'action') derniere = e;
+    if (e.type === 'action' && e.k === k && e.ok) gagnerStyle(styleDe(e), 0.9);
+    if (e.type === 'recup' && e.k === k) gagnerStyle(derniere?.consigne === 'proteger' ? 'bloc' : 'pressing', 0.9);
   }
   const avantJe = club.je; club.je = Math.min(100, club.je + (2 + (gagne ? 1 : 0)) * (1 - club.je / 130)); res.je = club.je - avantJe;
   for (const j of club.joueurs) {
     const st = M.stats[j.id];
     if (!st) { j.forme = Math.min(100, j.forme + 3); continue; }        // repos pour ceux qui n'ont pas joué
-    const xp = 4 + 4 * st.ok + 6 * st.buts + 3 * st.passes + 3 * st.arrets + (gagne ? 3 : 0);
+    const xp = 4 + 3 * st.ok + 6 * st.buts + 3 * st.passes + 3 * st.arrets + 3 * st.recup + (gagne ? 3 : 0);
     res.xp[j.id] = xp;
     if (gagnerXp(j, xp)) res.montees.push({ id: j.id, nom: j.prenom + ' ' + j.nom, niveau: j.niveau });
     j.forme = Math.max(5, j.forme - 12 * (sc.fatigue || 1));

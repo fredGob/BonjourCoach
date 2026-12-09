@@ -75,30 +75,28 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
-## v0.8 : match au tour par tour (l'ancien moteur physique est supprimé)
+## v0.9 : match au tour par tour autour du porteur du ballon (la v0.8 à jauges est abandonnée)
 
-Coach contre coach, en alternance, comme un combat de dresseurs (`js/engine/combat.js`, écran `js/ui/match-ui.js`) :
+Retour de Fred sur la v0.8 : terrain écrasé, et choisir un joueur sans voir qui a le ballon n'a pas de sens. Nouvelle règle
+(`js/engine/combat.js`, écran `js/ui/match-ui.js`) :
 
-1. Chaque équipe défend trois **jauges** (Axe, Côtés, Jeu aérien), à 100, et a un **souffle**.
-2. À ton tour, tu choisis **un joueur**, puis **une de ses 3 actions** (2 selon son poste + 1 « signature » tirée de ses qualités).
-   Chaque joueur a **2 coups par mi-temps**, chaque équipe **6 actions par mi-temps**.
-3. Actions « dégâts » (une-deux, percée, appel en profondeur, centre, ballon long, coup de pied arrêté, pressing) : elles font baisser
-   une jauge. Actions « statut » : conservation (fatigue l'adversaire), changement d'aile (prochaine attaque côté/aérienne ×1,6),
-   temporiser (+15 souffle, leur prochaine attaque −30 %), pressing (leur prochaine action ratera plus). Frappe de loin : tir direct.
-4. **Types** : chaque action a un des 5 styles. Contre le style de l'équipe qui défend : ×1,5 (super efficace), ×0,6 (peu efficace) ou ×1.
-   Une action du style de son équipe frappe plus fort, d'autant plus que ce style est maîtrisé à l'entraînement.
-5. **Niveau** : dégâts et réussite suivent les qualités du joueur face à celles des défenseurs.
-6. Jauge à 0 = **occasion** (tireur contre gardien), puis la défense se replace. Sans jauge cassée, 0-0.
-7. Cartons : pressing raté (30 % de jaune), faute sur une percée ou un appel réussi (14 %). Deux jaunes : expulsé, l'équipe défend moins bien.
-8. Mi-temps : causerie, style, curseurs, changements (un entrant arrive avec tous ses coups). Notes en fin de match.
-
-**Match d'entraînement** (une des 3 séances de la semaine) : une période contre une équipe de passage un peu plus faible
-(réserve, vétérans, U19…). Chaque action réussie donne de l'expérience au joueur (plafond +3 sur la saison inchangé) et de la maîtrise
-au style de l'action. −12 de forme pour ceux qui jouent, les autres récupèrent.
+1. Le terrain occupe l'écran en vertical, aux vraies proportions (68 × 105 m), avec les 22 joueurs. On attaque vers le haut.
+2. Le ballon est dans les pieds d'un joueur (cerclé de jaune). Le défenseur qui lui fait face est cerclé de rouge.
+3. Quand on a le ballon : on touche un coéquipier pour lui passer (son % de réussite est affiché au-dessus de lui),
+   ou on choisit Dribbler, Centrer (depuis un côté, à moins de 38 m du but) ou Frapper (à moins de 34 m).
+4. Quand ils l'ont : on donne une consigne au défenseur, sans savoir ce qu'ils vont tenter. Presser (fort contre le dribble,
+   contourné par une passe), Couper les lignes (fort contre la passe, débordé par un dribble), Protéger la surface (fort contre
+   le centre et la frappe, laisse jouer devant).
+5. Duel : qualités du porteur contre celles du défenseur (le niveau pèse le plus), consigne, style de l'équipe (+3 à +10 % sur
+   les actions qui lui ressemblent selon la maîtrise), style qui bat celui de l'adversaire (+3 %). Passe ratée ou dribble raté :
+   le défenseur récupère et c'est à l'autre équipe. Après chaque action, les 22 joueurs se replacent selon le ballon.
+6. 22 actions par mi-temps (2 minutes chacune). Mi-temps : causerie, style, curseurs, changements. Notes en fin de match.
+7. Match d'entraînement (une des 3 séances) : une période contre une équipe de passage ; chaque action réussie donne de
+   l'expérience au joueur et de la maîtrise au style correspondant (passe courte : possession, longue ou centre ou frappe : jeu direct,
+   dribble : contre-attaque, ballon récupéré : pressing ou bloc bas).
 
 Les autres matchs de la journée sont joués par deux coachs automatiques avec les mêmes règles.
-Réglages (variables pour `tools/simule.mjs`) : `BC_EXPO` (poids du niveau, 1,0), `BC_PUIS` (dégâts, 0,65), `BC_STAB` (bonus du style de l'équipe, 0,15).
-Résultats (30 saisons) : 2,6 buts par match ; Saint-Aubin top 4 dans 40 % des saisons en choisissant le style qui bat l'adversaire, 3 % sinon.
+Réglage : `BC_TIR` (réussite des frappes, 2,0). Résultats (20 saisons) : 2,6 à 2,8 buts par match ; Saint-Aubin top 4 dans 35 à 40 % des saisons.
 
 ## v0.7.2 : fiche joueur
 

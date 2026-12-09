@@ -1,14 +1,16 @@
-// Jour de match au tour par tour : compo, causerie, puis coach contre coach.
-// À ton tour : tu choisis un joueur, puis une de ses actions. L'adversaire répond. Les jauges (Axe, Côtés, Jeu aérien)
-// descendent ; une jauge à zéro, c'est une occasion. Mi-temps : causerie, style, curseurs, changements. Puis les notes.
+// Jour de match au tour par tour, autour du porteur du ballon.
+// Le terrain occupe l'écran en vertical, à ses vraies proportions (68 × 105 m), avec les 22 joueurs ; nous attaquons vers le haut.
+// Quand nous avons le ballon : on touche un coéquipier pour lui passer, ou on choisit Dribbler, Centrer, Frapper.
+// Quand ils l'ont : on donne une consigne au défenseur le plus proche (Presser, Couper les lignes, Protéger la surface).
+// Les deux choix se font « en même temps », comme dans un combat : on ne connaît pas celui de l'autre.
 import { C, $, tap, wait, esc, toast } from '../ctx.js';
 import { foot, sfx } from '../audio.js';
 import { say, narrate, choice, openPanel, closePanel, bind, whenClosed } from './dialogue.js';
 import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { dot } from './art.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
-import { ACTIONS, JAUGES, JAUGE_MAX, TOURS, COUPS, NB_TOURS, joueur, minute, tourDe, estMiTemps, choixPossibles, prevoir,
-  jouerAction, choixIA, secondePeriode, remplacer, noter, phraseStyle } from '../engine/combat.js';
+import { LARGEUR, LONGUEUR, TOURS, CONSIGNES, joueur, minute, estMiTemps, options, chance, jouer, choixAttaque, choixDefense,
+  defenseurFace, secondePeriode, remplacer, noter, phraseStyle } from '../engine/combat.js';
 import { monClub, prochainMatch, preparerMatch, preparerEntrainement, finirEntrainement, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 const mcv = $('mcv'), mx = mcv.getContext('2d');
@@ -30,132 +32,110 @@ const CAUSERIES = [
 ];
 const REACTION = { 1: 'Les regards s\'allument. Le vestiaire est gonflé à bloc.', 0: 'Les joueurs hochent la tête, sans plus.', '-1': 'Quelques regards fuyants. Le message est mal passé.' };
 
-// ------------------------------------------------------------------ textes des actions
-const TXT = {
-  uneDeux: { ok: ['Une-deux parfait, ça passe dans l\'axe !', 'Le mur est bien fait, l\'axe s\'ouvre !'], ko: ['La remise est interceptée.', 'Trop appuyé, le défenseur coupe.'] },
-  conserver: { ok: ['Ça tourne, ça tourne… ils courent après le ballon.', 'Vingt passes de suite : ils tirent la langue.'], ko: ['Passe ratée, la possession est perdue.'] },
-  renversement: { ok: ['Transversale de quarante mètres : l\'autre côté est libre !'], ko: ['La transversale file en touche.'] },
-  percee: { ok: ['Il déborde son vis-à-vis !', 'Crochet, accélération : il passe !'], ko: ['Le latéral ne se laisse pas prendre.', 'Il bute sur son défenseur.'] },
-  profondeur: { ok: ['Appel parfait dans le dos de la défense !', 'Il prend la profondeur, la ligne est cassée !'], ko: ['Hors-jeu, drapeau levé.', 'La passe est trop longue pour lui.'] },
-  centre: { ok: ['Centre au cordeau dans la surface !', 'Bon centre, ça chauffe devant le but !'], ko: ['Centre contré en corner… dégagé.', 'Le centre est trop fort.'] },
-  balLong: { ok: ['Ballon long, le duel aérien est gagné !', 'Par-dessus tout le monde : déviation dans la surface !'], ko: ['Le ballon long est pour le gardien.', 'Duel aérien perdu.'] },
-  frappe: { ok: [], ko: [] },
-  cpa: { ok: ['Coup franc travaillé, ça fait mal !', 'Corner bien tiré au premier poteau !'], ko: ['Le coup franc finit dans le mur.', 'Corner dégagé par la défense.'] },
-  temporiser: { ok: ['On calme le jeu, on souffle, on se regroupe.'], ko: [] },
-  pressing: { ok: ['Pressing réussi, ballon récupéré haut !', 'Ils sont harcelés, ils paniquent à la relance.'], ko: ['Le pressing est contourné.', 'Il arrive en retard.'] },
-};
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const nomJ = j => j ? `${esc(j.prenom[0])}. ${esc(j.nom)}` : '?';
-
-// ------------------------------------------------------------------ terrain
-// Le terrain en hauteur : nous attaquons vers le haut. Positions par ligne, selon la formation (coordonnées 0..1).
-const LIGNE = { GB: 0.94, DEF: 0.8, MIL: 0.65, ATT: 0.47 };
-function positions(side, nous) {
-  const pos = {};
-  for (const poste of ['GB', 'DEF', 'MIL', 'ATT']) {
-    const l = side.onze.filter(o => o.poste === poste);
-    l.forEach((o, i) => { const x = (i + 1) / (l.length + 1); pos[o.id] = nous ? [x, LIGNE[poste]] : [1 - x, 1 - LIGNE[poste]]; });
-  }
-  return pos;
+// ------------------------------------------------------------------ terrain (vraies proportions)
+// repère écran : on garde le rapport 68 × 105 et on centre ; nous (équipe k) attaquons toujours vers le haut
+const MARGE = 10;
+function echelle() {
+  const s = Math.min((MW - 2 * MARGE) / LARGEUR, (MH - 2 * MARGE) / LONGUEUR);
+  return { s, ox: (MW - LARGEUR * s) / 2, oy: (MH - LONGUEUR * s) / 2 };
 }
-// chemin du ballon (repère de l'équipe qui attaque, vers le haut ; retourné pour l'adversaire)
-function chemin(act, d, ok, casse) {
-  const cote = d[0] < 0.5 ? 0.1 : 0.9, but = [0.5, 0.04];
-  const fin = casse ? [[0.5, 0.12], but] : [];
-  switch (act) {
-    case 'percee': return ok ? [d, [cote, d[1] - 0.15], [cote, 0.22], ...(casse ? [[0.5, 0.15], but] : [])] : [d, [cote, d[1] - 0.12]];
-    case 'centre': return ok ? [d, [cote, 0.25], [0.5, 0.15], ...fin] : [d, [cote, 0.25], [0.3, 0.1]];
-    case 'uneDeux': return ok ? [d, [0.4, d[1] - 0.1], [0.55, d[1] - 0.2], [0.5, 0.25], ...fin] : [d, [0.45, d[1] - 0.12]];
-    case 'profondeur': return ok ? [d, [0.5, 0.2], ...fin] : [d, [0.5, 0.25]];
-    case 'balLong': case 'cpa': return ok ? [d, [0.5, 0.16], ...fin] : [d, [0.5, 0.1]];
-    case 'frappe': return [d, ok ? but : [0.6, 0.03]];
-    case 'conserver': return [d, [0.3, 0.6], [0.6, 0.55], [0.4, 0.65], [0.7, 0.6], [0.5, 0.58]];
-    case 'renversement': return [d, [1 - cote, d[1] - 0.15]];
-    case 'temporiser': return [d, [0.4, 0.8], [0.6, 0.85]];
-    case 'pressing': return [d, [0.5, 0.18]];
-    default: return [d, [0.5, 0.3]];
+let vue = { k: 0 };
+function ecran(p) {      // [x, y] terrain → [px, py] écran
+  const { s, ox, oy } = echelle(), x = vue.k === 0 ? p[0] : LARGEUR - p[0], y = vue.k === 0 ? p[1] : LONGUEUR - p[1];
+  return [ox + x * s, oy + y * s];
+}
+// maillots : lisibles sur la pelouse, et l'adversaire prend sa tenue la plus différente de la nôtre
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const ecart = (a, b) => { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+const HERBE = '#428040';
+function maillots(M, k) {
+  const nous = M.sides[k].club, eux = M.sides[1 - k].club;
+  const a = ecart(nous.c1, HERBE) < 90 ? [nous.c2, nous.c1] : [nous.c1, nous.c2];
+  const opts = [[eux.c1, eux.c2], [eux.c2, eux.c1]].filter(t => ecart(t[0], HERBE) >= 90);
+  const b = (opts.length ? opts : [[eux.c1, eux.c2]]).sort((x, y) => ecart(y[0], a[0]) - ecart(x[0], a[0]))[0];
+  const t = []; t[k] = a; t[1 - k] = ecart(b[0], a[0]) < 80 ? ['#1a1a1a', '#f0f0f0'] : b;
+  return t;
+}
+function pelouse() {
+  const { s, ox, oy } = echelle(), W = LARGEUR * s, H = LONGUEUR * s;
+  mx.fillStyle = '#2f6a2e'; mx.fillRect(0, 0, MW, MH);
+  for (let i = 0; i < 12; i++) { mx.fillStyle = i % 2 ? '#3f7a3a' : '#468442'; mx.fillRect(ox, oy + i * H / 12, W, H / 12 + 1); }
+  mx.strokeStyle = 'rgba(255,255,255,.8)'; mx.lineWidth = Math.max(1.2, s * 0.15);
+  mx.strokeRect(ox, oy, W, H);
+  mx.beginPath(); mx.moveTo(ox, oy + H / 2); mx.lineTo(ox + W, oy + H / 2); mx.stroke();
+  mx.beginPath(); mx.arc(ox + W / 2, oy + H / 2, 9.15 * s, 0, 7); mx.stroke();
+  for (const bas of [0, 1]) {
+    const y0 = bas ? oy + H : oy, sg = bas ? -1 : 1;
+    mx.strokeRect(ox + (LARGEUR / 2 - 20.15) * s, bas ? y0 - 16.5 * s : y0, 40.3 * s, 16.5 * s);
+    mx.strokeRect(ox + (LARGEUR / 2 - 9.15) * s, bas ? y0 - 5.5 * s : y0, 18.3 * s, 5.5 * s);
+    mx.beginPath(); mx.arc(ox + W / 2, y0 + sg * 11 * s, Math.max(1.5, s * 0.3), 0, 7); mx.fillStyle = '#fff'; mx.fill();
+    mx.fillStyle = 'rgba(255,255,255,.9)'; mx.fillRect(ox + (LARGEUR / 2 - 3.66) * s, bas ? y0 : y0 - 4, 7.32 * s, 4);
   }
 }
-function dessiner(M, k, pos, balle, trace, surbrillance) {
+// etat : { pos, balle:[x,y], porteur, face, cibles:[{id,pr}], sel }
+function dessiner(M, k, etat) {
   if (!MW) return;
-  const m = 6, W = MW - 2 * m, H = MH - 2 * m, X = x => m + x * W, Y = y => m + y * H;
-  mx.fillStyle = '#3c7a38'; mx.fillRect(0, 0, MW, MH);
-  for (let i = 0; i < 8; i++) { mx.fillStyle = i % 2 ? '#3f7a3a' : '#468442'; mx.fillRect(m, Y(i / 8), W, H / 8 + 1); }
-  mx.strokeStyle = 'rgba(255,255,255,.7)'; mx.lineWidth = 1.5;
-  mx.strokeRect(X(0), Y(0), W, H);
-  mx.beginPath(); mx.moveTo(X(0), Y(0.5)); mx.lineTo(X(1), Y(0.5)); mx.stroke();
-  mx.beginPath(); mx.arc(X(0.5), Y(0.5), H * 0.09, 0, 7); mx.stroke();
-  for (const y0 of [0, 1]) { const h = H * 0.16, w = W * 0.56; mx.strokeRect(X(0.22), y0 ? Y(1) - h : Y(0), w, h); mx.fillStyle = '#fff'; mx.fillRect(X(0.42), y0 ? Y(1) : Y(0) - 3, W * 0.16, 3); }
-  const r = Math.max(6, Math.min(11, H / 28));
-  M.sides.forEach((s, kk) => {
-    const c = maillot(s.club);
-    for (const o of s.onze) {
-      const p = pos[kk][o.id]; if (!p) continue;
-      const x = X(p[0]), y = Y(p[1]), gb = o.poste === 'GB';
-      if (surbrillance === o.id) { mx.strokeStyle = '#ffe680'; mx.lineWidth = 3; mx.beginPath(); mx.arc(x, y, r + 4, 0, 7); mx.stroke(); }
+  pelouse();
+  const { s } = echelle(), r = Math.max(7, Math.min(12, s * 1.7));
+  // flèche de la dernière action
+  if (etat.trace) {
+    const [a, b] = etat.trace.map(ecran);
+    mx.strokeStyle = 'rgba(255,240,170,.8)'; mx.lineWidth = 2.5; mx.setLineDash([7, 5]); mx.beginPath(); mx.moveTo(a[0], a[1]); mx.lineTo(b[0], b[1]); mx.stroke(); mx.setLineDash([]);
+  }
+  const tenues = maillots(M, k);
+  M.sides.forEach((sd, kk) => {
+    const c = tenues[kk];
+    for (const o of sd.onze) {
+      const p = etat.pos[o.id]; if (!p) continue;
+      const [x, y] = ecran(p), gb = o.poste === 'GB';
+      if (etat.porteur === o.id) { mx.strokeStyle = '#ffe680'; mx.lineWidth = 3; mx.beginPath(); mx.arc(x, y, r + 4, 0, 7); mx.stroke(); }
+      if (etat.face === o.id) { mx.strokeStyle = '#ff7a6a'; mx.lineWidth = 2.5; mx.beginPath(); mx.arc(x, y, r + 4, 0, 7); mx.stroke(); }
+      mx.fillStyle = 'rgba(0,0,0,.3)'; mx.beginPath(); mx.ellipse(x, y + r * 0.85, r * 0.9, r * 0.35, 0, 0, 7); mx.fill();
       mx.fillStyle = gb ? (kk === k ? '#e8d040' : '#9ad0e8') : c[0]; mx.strokeStyle = gb ? '#222' : c[1]; mx.lineWidth = 2;
       mx.beginPath(); mx.arc(x, y, r, 0, 7); mx.fill(); mx.stroke();
-      const j = joueur(s, o.id);
-      mx.fillStyle = gb ? '#111' : c[1]; mx.font = `bold ${Math.round(r * 0.95)}px sans-serif`; mx.textAlign = 'center'; mx.fillText(j?.num ?? '', x, y + r * 0.34);
+      mx.fillStyle = gb ? '#111' : c[1]; mx.font = `bold ${Math.round(r * 0.95)}px sans-serif`; mx.textAlign = 'center'; mx.fillText(joueur(sd, o.id)?.num ?? '', x, y + r * 0.35);
     }
   });
-  if (trace && trace.length > 1) {
-    mx.strokeStyle = 'rgba(255,240,170,.75)'; mx.lineWidth = 2.5; mx.setLineDash([6, 5]); mx.beginPath();
-    trace.forEach(([x, y], i) => i ? mx.lineTo(X(x), Y(y)) : mx.moveTo(X(x), Y(y))); mx.stroke(); mx.setLineDash([]);
+  // passes possibles : pourcentage au-dessus du coéquipier
+  for (const c of etat.cibles || []) {
+    const [x, y] = ecran(etat.pos[c.id]), t = `${Math.round(100 * c.pr)}%`;
+    mx.font = 'bold 11px sans-serif'; const w = mx.measureText(t).width + 8;
+    mx.fillStyle = c.pr >= 0.7 ? 'rgba(40,110,50,.92)' : c.pr >= 0.45 ? 'rgba(150,120,20,.92)' : 'rgba(150,50,40,.92)';
+    mx.fillRect(x - w / 2, y - r - 17, w, 14); mx.fillStyle = '#fff'; mx.textAlign = 'center'; mx.fillText(t, x, y - r - 6);
   }
-  if (balle) { mx.fillStyle = '#fff'; mx.strokeStyle = '#111'; mx.lineWidth = 1.2; mx.beginPath(); mx.arc(X(balle[0]), Y(balle[1]), Math.max(4, r * 0.5), 0, 7); mx.fill(); mx.stroke(); }
+  if (etat.balle) {
+    const [bx, by] = ecran(etat.balle), br = Math.max(3.5, r * 0.42), h = etat.hauteur || 0;
+    mx.fillStyle = 'rgba(0,0,0,.35)'; mx.beginPath(); mx.ellipse(bx, by + br, br, br * 0.45, 0, 0, 7); mx.fill();
+    mx.fillStyle = '#fff'; mx.strokeStyle = '#111'; mx.lineWidth = 1.2; mx.beginPath(); mx.arc(bx + r * 0.6, by + r * 0.5 - h, br * (1 + h / 40), 0, 7); mx.fill(); mx.stroke();
+  }
 }
-// maillot lisible sur la pelouse : un club en vert foncé joue avec sa deuxième couleur
-function maillot(c) {
-  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = rgb(c.c1), g = [66, 128, 64];
-  return Math.hypot(a[0] - g[0], a[1] - g[1], a[2] - g[2]) < 110 ? [c.c2, c.c1] : [c.c1, c.c2];
-}
-// anime le ballon le long du chemin (≈ 0,9 s)
-function animer(M, k, pos, kk, id, pts) {
-  const mir = p => kk === k ? p : [1 - p[0], 1 - p[1]];
-  const P = pts.map(mir);
-  const seg = []; let tot = 0;
-  for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); seg.push(l); tot += l; }
-  const duree = Math.min(1300, 450 + 900 * tot);
+// copie des positions
+const copie = pos => Object.fromEntries(Object.entries(pos).map(([i, p]) => [i, [...p]]));
+const lerp = (a, b, t) => a + (b - a) * t, doux = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function tween(ms, f) {
   return new Promise(ok => {
-    const t0 = performance.now();
-    const f = now => {
-      const u = Math.min(1, (now - t0) / duree * (passe.vite ? 4 : 1)); let d = u * tot, i = 0;
-      while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
-      const a = P[i], b = P[i + 1] || a, v = seg[i] ? Math.min(1, d / seg[i]) : 1;
-      const balle = [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v];
-      dessiner(M, k, pos, balle, [...P.slice(0, i + 1), balle], id);
-      if (u < 1) requestAnimationFrame(f); else ok();
-    };
-    requestAnimationFrame(f);
+    const t0 = performance.now(), dur = rapide.on ? ms / 3 : ms;
+    const pas = now => { const t = Math.min(1, (now - t0) / dur); f(doux(t)); if (t < 1) requestAnimationFrame(pas); else ok(); };
+    requestAnimationFrame(pas);
   });
 }
-// pause que le joueur peut raccourcir en touchant l'écran
-const passe = { vite: false };
-const pause = ms => passe.vite ? wait(Math.min(ms, 150)) : wait(ms);
+const rapide = { on: false };
+const pause = ms => wait(rapide.on ? Math.min(ms, 200) : ms);
 
-// ------------------------------------------------------------------ affichage des jauges
-const couleurJauge = v => v > 55 ? '#6fae6a' : v > 25 ? '#d8b040' : '#c8584a';
-function htmlJauges(M, kk, nom) {
-  const g = M.jauges[kk], e = M.etat[kk];
-  const barre = (lab, v, max = JAUGE_MAX, coul = couleurJauge(100 * v / max)) => `<div class="jg"><span>${lab}</span><div class="jb"><div style="width:${Math.round(100 * v / max)}%;background:${coul}"></div></div><b>${Math.round(v)}</b></div>`;
-  const marques = [e.gene ? '<i class="bad">gênés</i>' : '', e.compact ? '<i class="good">regroupés</i>' : '', e.ouvre ? '<i class="good">aile ouverte</i>' : ''].join('');
-  return `<div class="jt">${nom}${marques}</div>${Object.entries(JAUGES).map(([c, lab]) => barre(lab, g[c])).join('')}${barre('Souffle', e.souffle, 100, '#7aa0d0')}`;
-}
+// ------------------------------------------------------------------ textes
+const nomJ = j => j ? `${j.num}. ${esc(j.nom)}` : '?';
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const TXT_CONSIGNE = { presser: 'il pressait', couper: 'il coupait les lignes', proteger: 'ils protégeaient la surface' };
 
 // ------------------------------------------------------------------ le jour de match
 export async function jourDeMatch() {
-  const G = C.G, club = monClub(G);
-  const pm0 = prochainMatch(G);
+  const G = C.G, pm0 = prochainMatch(G);
   await narrate([`Dimanche, 15 h. ${pm0.dom ? 'Stade municipal, à domicile' : `Déplacement chez ${esc(pm0.club.nom)}`}. Semaine ${G.semaine + 1} sur 22.`]);
   await ecranTactique({ titre: 'Composition du jour', bouton: 'Valider la compo' });
-  // causerie d'avant-match
   const est = estimation(G), r = est.fm.F / est.fl.F;
   const ctxt = r > 1.06 ? 'favori' : r < 0.94 ? 'outsider' : 'serre';
   const ch = await choice('Causerie d\'avant-match', CAUSERIES, { intro: `<p class="muted">${ctxt === 'favori' ? 'Sur le papier, vous êtes favoris.' : ctxt === 'outsider' ? 'Sur le papier, l\'adversaire est plus fort.' : 'Le match s\'annonce serré.'}</p>` });
-  const eff = effetCauserie(G, ch, ctxt);
-  await say(REACTION[eff], 'Vestiaire');
-
+  await say(REACTION[effetCauserie(G, ch, ctxt)], 'Vestiaire');
   const { M, k } = preparerMatch(G, C.rng);
   await combat(G, M, k, { connu: !!G.scout[G.semaine] });
   const notes = noter(M, C.rng);
@@ -169,133 +149,145 @@ export async function jourDeMatch() {
 // match d'entraînement : une seule période contre un adversaire de passage ; compte comme une séance
 export async function jourEntrainement() {
   const G = C.G, { M, k } = preparerEntrainement(G, C.rng), lui = M.sides[1 - k];
-  await narrate([`Match d'entraînement contre <b>${esc(lui.club.nom)}</b>. Une seule période, ${TOURS} actions chacun.`, 'Chaque action réussie fait progresser le joueur, et le style de l\'action.']);
-  await combat(G, M, k, { connu: true, entrainement: true });
+  await narrate([`Match d'entraînement contre <b>${esc(lui.club.nom)}</b>. Une seule période.`, 'Chaque action réussie fait progresser le joueur, et le style qui va avec.']);
+  await combat(G, M, k, { connu: true });
   const r = finirEntrainement(G, M, k);
   $('match').classList.remove('on');
   return { M, k, r };
 }
 
-// le combat lui-même (vrai match ou entraînement)
-async function combat(G, M, k, { connu = false, entrainement = false } = {}) {
+// ------------------------------------------------------------------ le combat (vrai match ou entraînement)
+async function combat(G, M, k, { connu = false } = {}) {
   const club = monClub(G), moi = M.sides[k], lui = M.sides[1 - k];
+  vue = { k };
   $('match').classList.add('on'); taille();
-  let pos = [null, null];
-  const majPos = () => { pos[k] = positions(moi, true); pos[1 - k] = positions(lui, false); };
-  majPos();
+  let pos = copie(M.pos);
   const majScore = () => { $('mscore').innerHTML = `<div class="eq">${dot(club)}<span>${esc(club.court)}</span></div><div><div class="sc">${M.score[k]} - ${M.score[1 - k]}</div><span class="mn">${M.fini ? 'Fin' : minute(M.t) + "'"}</span></div><div class="eq r"><span>${esc(lui.club.court)}</span>${dot(lui.club)}</div>`; };
-  const majJauges = () => { $('mjEux').innerHTML = htmlJauges(M, 1 - k, esc(lui.club.court)); $('mjNous').innerHTML = htmlJauges(M, k, esc(club.court)); };
   const bandeau = () => {
     const el = $('mbandeau');
     if (!connu) { el.className = 'mbandeau neutre'; el.textContent = `Votre ${STYLES[moi.style].nom} contre un style inconnu…`; return; }
     const ph = phraseStyle(moi.style, lui.style); el.className = 'mbandeau ' + ph.ton; el.textContent = ph.txt;
   };
   const log = [];
-  const dire = async (t, ms = 900) => { log.unshift(t); $('mlog').innerHTML = log.slice(0, 3).map(x => `<div>${x}</div>`).join(''); await pause(ms); };
-  const accel = () => { passe.vite = true; };
-  tap($('mlog'), accel); tap(mcv, accel);
-  majScore(); majJauges(); bandeau(); dessiner(M, k, pos, [0.5, 0.5]);
+  const dire = async (t, ms = 800) => { log.unshift(t); $('mlog').innerHTML = log.slice(0, 2).map(x => `<div>${x}</div>`).join(''); await pause(ms); };
+  const etatBase = () => ({ pos, balle: M.pos[M.balle.id] ? [...pos[M.balle.id]] : [M.balle.x, M.balle.y], porteur: M.balle.id, face: defenseurFace(M) });
+  const redessiner = (extra = {}) => dessiner(M, k, { ...etatBase(), ...extra });
+  tap($('mlog'), () => { rapide.on = true; });
+  majScore(); bandeau(); redessiner();
   $('mact').innerHTML = '';
   foot.sifflet();
-  await dire(`Coup d'envoi ! ${esc(club.nom)} en ${STYLES[moi.style].nom}.`, 700);
+  await dire(`Coup d'envoi ! ${esc(club.nom)} en ${STYLES[moi.style].nom}.`, 600);
 
-  // raconte une action et ses suites
-  const raconter = async evs => {
-    const [a, ...suite] = evs, s = M.sides[a.k], j = joueur(s, a.id), A = ACTIONS[a.act], nous = a.k === k;
-    const qui = nous ? '' : `<span class="muted">${esc(s.club.court)} ·</span> `;
-    const casse = !!a.casse, but = suite.find(e => e.type === 'but');
-    await dire(`${qui}${nomJ(j)} : <b>${A.nom}</b> ${chipType(A.type)}`, 250);
+  // joue l'action et l'anime : le ballon part, puis les 22 joueurs se replacent
+  const jouerEtMontrer = async (act, cible, consigne) => {
+    const sk = M.sides[M.balle.k], nous = M.balle.k === k, porteur = joueur(sk, M.balle.id), avant = copie(pos);
+    const evs = jouer(M, act, cible, consigne), a = evs[0], de = a.de;
+    const qui = nous ? '' : `<span class="muted">${esc(sk.club.court)} ·</span> `;
+    const cj = cible ? joueur(sk, cible) : null;
+    await dire(`${qui}${nomJ(porteur)} : <b>${act === 'passe' ? `passe vers ${nomJ(cj)}` : act === 'dribble' ? 'dribble !' : act === 'centre' ? 'centre !' : 'frappe !'}</b>`, 150);
     foot.passe();
-    await animer(M, k, pos, a.k, a.id, chemin(a.act, pos[a.k][a.id] ? (a.k === k ? pos[a.k][a.id] : [1 - pos[a.k][a.id][0], 1 - pos[a.k][a.id][1]]) : [0.5, 0.6], a.ok, casse || !!but));
-    if (a.act !== 'frappe') {
-      if (!a.ok) { foot.rate(); await dire(pick(TXT[a.act].ko.length ? TXT[a.act].ko : ['Ça ne passe pas.'])); }
-      else {
-        let t = pick(TXT[a.act].ok);
-        if (a.dmg) t += ` <b class="${nous ? 'good' : 'bad'}">${JAUGES[a.cible]} −${a.dmg}</b>`;
-        if (a.souffle) t += ` <b class="${nous ? 'good' : 'bad'}">Souffle ${a.souffle}</b>`;
-        majJauges(); await dire(t);
-        if (a.eff > 1 && (a.dmg || a.souffle)) await dire(`<span class="${nous ? 'good' : 'bad'}">Super efficace contre leur ${STYLES[M.sides[1 - a.k].style].nom} !</span>`, 750);
-        if (a.eff < 1 && (a.dmg || a.souffle)) await dire(`<span class="muted">Peu efficace contre leur ${STYLES[M.sides[1 - a.k].style].nom}…</span>`, 750);
-        if (casse) { foot.etoile(); await dire(`<b>La défense ${nous ? 'adverse ' : ''}craque : OCCASION !</b>`, 700); }
-      }
+    // trajet du ballon
+    let vers = a.vers || de;
+    if (!a.ok && (act === 'passe' || act === 'dribble')) { const rec = evs.find(e => e.type === 'recup'); if (rec) vers = avant[rec.id] || vers; }
+    const porteurAvant = a.id, longue = Math.hypot(vers[0] - de[0], vers[1] - de[1]);
+    await tween(Math.min(900, 300 + longue * 14), t => {
+      const p = { ...avant }; if (act === 'dribble' && a.ok) p[porteurAvant] = [lerp(de[0], vers[0], t), lerp(de[1], vers[1], t)];
+      const h = act === 'centre' || (act === 'passe' && longue > 28) ? Math.sin(Math.PI * t) * 18 : 0;
+      dessiner(M, k, { pos: p, balle: [lerp(de[0], vers[0], t), lerp(de[1], vers[1], t)], hauteur: h, porteur: porteurAvant, trace: [de, vers] });
+    });
+    // résultat
+    const conTxt = consigne ? TXT_CONSIGNE[consigne] : '';
+    if (act === 'passe' || act === 'dribble') {
+      if (a.ok) await dire(`<span class="${nous ? 'good' : 'bad'}">${act === 'passe' ? 'Passe réussie.' : 'Il passe !'}</span> <span class="muted">(${conTxt})</span>`, 500);
+      else { const rec = evs.find(e => e.type === 'recup'); foot.rate(); await dire(`<span class="${nous ? 'bad' : 'good'}">${act === 'passe' ? 'Interceptée' : 'Ballon perdu'} par ${nomJ(joueur(M.sides[rec.k], rec.id))} !</span> <span class="muted">(${conTxt})</span>`, 800); }
     }
-    for (const e of suite) {
+    for (const e of evs.slice(1)) {
       const se = M.sides[e.k];
       if (e.type === 'but') {
         foot.but(); flash(); majScore();
         if (navigator.vibrate) try { navigator.vibrate(e.k === k ? [60, 40, 120] : 40); } catch (_) { /* rien */ }
-        await dire(`<b>${e.min}' BUT ${e.k === k ? 'pour nous' : 'pour ' + esc(se.club.court)} !</b> ${nomJ(joueur(se, e.tid))}${e.pid ? ` sur une passe de ${nomJ(joueur(se, e.pid))}` : ''}.`, 1600);
-      } else if (e.type === 'arret') { foot.frappe(); await dire(`${e.loin ? `Frappe de ${nomJ(joueur(se, e.tid))}… ` : `${nomJ(joueur(se, e.tid))} frappe… `}arrêt de ${nomJ(joueur(M.sides[1 - e.k], e.gid))} !`, 1100); }
-      else if (e.type === 'jaune') { await dire(`🟨 Carton jaune pour ${nomJ(joueur(se, e.id))} (${esc(se.club.court)}).`); }
-      else if (e.type === 'rouge') { majPos(); await dire(`🟥 <b>Expulsé !</b> ${nomJ(joueur(se, e.id))} (${esc(se.club.court)}) laisse son équipe à dix.`, 1400); }
+        await dire(`<b>${e.min}' BUT ${e.k === k ? 'pour nous' : 'pour ' + esc(se.club.court)} !</b> ${nomJ(joueur(se, e.tid))}${e.pid ? `, passe de ${nomJ(joueur(se, e.pid))}` : ''}.`, 1700);
+      } else if (e.type === 'arret') { foot.frappe(); await dire(`${e.tete ? `Tête de ${nomJ(joueur(se, e.tid))}… ` : ''}Arrêt de ${nomJ(joueur(M.sides[1 - e.k], e.gid))} ! <span class="muted">(${conTxt})</span>`, 1000); }
+      else if (e.type === 'rate') { foot.rate(); await dire(`À côté ! <span class="muted">(${conTxt})</span>`, 900); }
+      else if (e.type === 'capte') { foot.rate(); await dire(`Centre capté par ${nomJ(joueur(se, e.gid))}. <span class="muted">(${conTxt})</span>`, 900); }
+      else if (e.type === 'jaune') await dire(`🟨 Carton jaune pour ${nomJ(joueur(se, e.id))} (${esc(se.club.court)}).`, 900);
+      else if (e.type === 'rouge') await dire(`🟥 <b>Expulsé !</b> ${nomJ(joueur(se, e.id))} (${esc(se.club.court)}) laisse son équipe à dix.`, 1300);
     }
-    majJauges(); majScore();
-    dessiner(M, k, pos, null, null, null);
+    // les 22 se replacent
+    const apres = copie(M.pos), depart = { ...avant };
+    for (const id in apres) if (!depart[id]) depart[id] = apres[id];
+    if (evs.some(e => e.type === 'but')) { pos = apres; redessiner(); }
+    else await tween(450, t => { const p = {}; for (const id in apres) p[id] = [lerp(depart[id][0], apres[id][0], t), lerp(depart[id][1], apres[id][1], t)]; pos = p; redessiner(); });
+    pos = apres; majScore(); redessiner();
   };
   const flash = () => { const f = $('flash'); f.style.background = '#fff6d0'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); setTimeout(() => { f.style.background = '#000'; }, 800); };
 
-  // boucle du match
   while (!M.fini) {
     if (estMiTemps(M)) {
       $('mact').innerHTML = ''; foot.sifflet(2); await dire(`Mi-temps : ${M.score[k]} - ${M.score[1 - k]}.`, 700);
       G.scout[G.semaine] = true; connu = true;
       const adapte = iaMiTemps(M, 1 - k, C.rng);
       await miTemps(G, M, k, adapte);
-      secondePeriode(M); majPos(); majJauges(); bandeau();
+      secondePeriode(M); pos = copie(M.pos); bandeau(); redessiner();
       if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`);
-      foot.sifflet(); await dire('Reprise ! Les joueurs ont retrouvé leurs coups.', 700);
+      foot.sifflet(); await dire('Reprise !', 500);
     }
-    passe.vite = false;
-    const qui = tourDe(M);
-    majScore();
-    if (qui === k) {
-      const c = await choisirAction(G, M, k, connu, pos, () => { majPos(); majJauges(); dessiner(M, k, pos); });
-      await raconter(jouerAction(M, k, c.id, c.act));
+    rapide.on = false; majScore(); redessiner();
+    if (M.balle.k === k) {
+      const c = await choixAttaqueHumain(M, k, () => { pos = copie(M.pos); redessiner(); }, redessiner);
+      await jouerEtMontrer(c.act, c.cible, choixDefense(M));
     } else {
-      const c = choixIA(M, qui);
-      $('mact').innerHTML = `<div class="mq muted">${esc(lui.club.court)} réfléchit…</div>`;
-      await pause(500);
-      await raconter(jouerAction(M, qui, c.id, c.act));
+      const consigne = await choixDefenseHumain(M, k, () => { pos = copie(M.pos); redessiner(); });
+      const a = choixAttaque(M);
+      await jouerEtMontrer(a.act, a.cible, consigne);
       if (!connu) { connu = true; bandeau(); await dire(`<span class="muted">Leur style se dévoile :</span> ${chipStyle(lui.style)}`, 900); }
     }
   }
+  $('mact').innerHTML = '';
   foot.sifflet(3); majScore();
   await dire(`Fin du match : ${M.score[k]} - ${M.score[1 - k]}.`, 1200);
 }
-const chipType = t => `<span class="chip" style="background:${STYLES[t].couleur}">${STYLES[t].court}</span>`;
-const points = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, COUPS - n));
 
-// ------------------------------------------------------------------ choix du coach (joueur, puis action)
-function choisirAction(G, M, k, connu, pos, apresChangement) {
-  const lui = M.sides[1 - k], moi = M.sides[k], el = $('mact');
-  const fait = (M.t % (2 * TOURS) >> 1) + 1, periode = M.fin <= 2 * TOURS ? 'entraînement' : M.t < 2 * TOURS ? '1re période' : '2e période';
+// ------------------------------------------------------------------ nous avons le ballon
+function choixAttaqueHumain(M, k, apresChangement, redessiner) {
+  const el = $('mact'), sk = M.sides[k], porteur = joueur(sk, M.balle.id), op = options(M);
+  const cibles = op.passes.map(p => ({ id: p.id, pr: chance(M, 'passe', p.id) }));
+  const face = defenseurFace(M), jf = face ? joueur(M.sides[1 - k], face) : null;
+  redessiner({ cibles });
+  mcv.dataset.cibles = JSON.stringify(cibles.map(c => ecran(M.pos[c.id]).map(Math.round)));      // pour les tests
   return new Promise(res => {
-    let sel = null;
-    const draw = () => {
-      const ch = choixPossibles(M, k);
-      if (!sel) {
-        el.innerHTML = `<div class="mq">À toi, coach : <b>quel joueur ?</b> <small class="muted">action ${fait}/${TOURS} · ${periode}</small></div>
-          <div class="mgrid">${ch.map(c => `<button class="mj" data-id="${c.id}" ${c.coups <= 0 ? 'disabled' : ''}><span class="po ${c.poste}">${c.poste}</span><span class="nm">${c.j.num}. ${esc(c.j.nom)}</span><span class="pp">${points(c.coups)}</span></button>`).join('')}</div>
-          <div class="mrow"><button class="btn small" id="mAuto">L'adjoint choisit</button><button class="btn small" id="mChg">Changements (${M.changements[k]}/3)</button></div>`;
-        bind(el, '[data-id]', b => { sel = b.dataset.id; sfx.menu(); dessiner(M, k, pos, null, null, sel); draw(); });
-        tap(el.querySelector('#mAuto'), () => { sfx.menu(); res(choixIA(M, k, 0.1)); });
-        tap(el.querySelector('#mChg'), async () => { await changements(M, k, 'Changements'); apresChangement(); draw(); });
-        return;
-      }
-      const c = ch.find(x => x.id === sel), j = c.j;
-      el.innerHTML = `<div class="mq"><b>${j.num}. ${esc(j.prenom)} ${esc(j.nom)}</b> <small class="muted">${c.poste} · niv. ${j.niveau} · ${points(c.coups)}</small></div>
-        <div class="mlist">${c.actions.map(a => {
-          const A = ACTIONS[a], pv = prevoir(M, k, sel, a);
-          const effTxt = !connu || !(A.cible || A.statut === 'fatigue' || A.statut === 'tir') ? '' : pv.eff > 1 ? '<em class="good">Super efficace</em>' : pv.eff < 1 ? '<em class="bad">Peu efficace</em>' : '';
-          const detail = A.cible ? `${JAUGES[A.cible]} · réussite ${Math.round(100 * pv.prec)} % · dégâts ~${Math.round(pv.dmg)}` : A.statut === 'tir' ? `but ${Math.round(100 * pv.prec)} %` : `réussite ${Math.round(100 * pv.prec)} %`;
-          return `<button class="ma" data-a="${a}"><span class="mah"><b>${A.nom}</b>${chipType(A.type)}${effTxt}</span><small>${detail}</small><small class="muted">${A.desc}</small></button>`;
-        }).join('')}</div>
-        <div class="mrow"><button class="btn small" id="mRet">← Autre joueur</button><button class="btn small" id="mFi">Fiche</button></div>`;
-      bind(el, '[data-a]', b => { sfx.menu(); el.innerHTML = ''; res({ id: sel, act: b.dataset.a }); });
-      tap(el.querySelector('#mRet'), () => { sel = null; sfx.menu(); dessiner(M, k, pos); draw(); });
-      tap(el.querySelector('#mFi'), async () => { const { ficheJoueur } = await import('./fiche.js'); ficheJoueur(sel); });
+    const fini = c => { mcv.onpointerup = null; mcv.dataset.cibles = '[]'; el.innerHTML = ''; sfx.menu(); res(c); };
+    const pct = a => `${Math.round(100 * chance(M, a))} %`;
+    el.innerHTML = `<div class="mq">⚽ <b>${nomJ(porteur)}</b> <small class="muted">${M.sides[k].onze.find(o => o.id === porteur.id)?.poste} · niv. ${porteur.niveau}${jf ? ` · face à ${nomJ(jf)}` : ''}</small><br><small>Touche un coéquipier pour lui passer le ballon, ou :</small></div>
+      <div class="mbtns2">
+        ${op.dribble ? `<button class="btn small" data-a="dribble">Dribbler <small>${pct('dribble')}</small></button>` : ''}
+        ${op.centre ? `<button class="btn small" data-a="centre">Centrer <small>${pct('centre')}</small></button>` : ''}
+        ${op.frappe ? `<button class="btn small" data-a="frappe">Frapper <small>but ${pct('frappe')}</small></button>` : ''}
+        <button class="btn small" id="mAuto">L'adjoint</button><button class="btn small" id="mChg">Changer (${M.changements[k]}/3)</button>
+      </div>`;
+    bind(el, '[data-a]', b => fini({ act: b.dataset.a }));
+    tap(el.querySelector('#mAuto'), () => { const a = choixAttaque(M, 0.05); fini({ act: a.act, cible: a.cible }); });
+    tap(el.querySelector('#mChg'), async () => { await changements(M, k, 'Changements'); apresChangement(); redessiner({ cibles }); });
+    // toucher un coéquipier sur le terrain
+    mcv.onpointerup = ev => {
+      const r = mcv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+      let best = null;
+      for (const c of cibles) { const [px, py] = ecran(M.pos[c.id]), d = Math.hypot(px - x, py - y); if (d < 30 && (!best || d < best.d)) best = { ...c, d }; }
+      if (best) fini({ act: 'passe', cible: best.id });
     };
-    draw();
+  });
+}
+
+// ------------------------------------------------------------------ ils ont le ballon
+function choixDefenseHumain(M, k, apresChangement) {
+  const el = $('mact'), sl = M.sides[1 - k], porteur = joueur(sl, M.balle.id), face = defenseurFace(M), jf = face ? joueur(M.sides[k], face) : null;
+  return new Promise(res => {
+    el.innerHTML = `<div class="mq">🛡️ <b>${esc(sl.club.court)}</b> a le ballon : <b>${nomJ(porteur)}</b>${jf ? ` <small class="muted">· en face : ${nomJ(jf)}</small>` : ''}<br><small>Ta consigne :</small></div>
+      <div class="mcons">${Object.entries(CONSIGNES).map(([c, C2]) => `<button class="btn small" data-c="${c}"><b>${C2.nom}</b><small>${C2.desc}</small></button>`).join('')}</div>
+      <div class="mbtns2"><button class="btn small" id="mAuto">L'adjoint</button><button class="btn small" id="mChg">Changer (${M.changements[k]}/3)</button></div>`;
+    bind(el, '[data-c]', b => { el.innerHTML = ''; sfx.menu(); res(b.dataset.c); });
+    tap(el.querySelector('#mAuto'), () => { el.innerHTML = ''; res(choixDefense(M)); });
+    tap(el.querySelector('#mChg'), async () => { await changements(M, k, 'Changements'); apresChangement(); });
   });
 }
 
@@ -309,17 +301,16 @@ function changements(M, k, titre, avecStyle = false) {
       const p = openPanel(`<h3>${titre}</h3>
         ${avecStyle ? `<div class="sect">Style (eux : ${STYLES[lui.style].nom})</div>
         <div class="seg">${CYCLE.map(s => `<button data-s="${s}" class="${moi.style === s ? 'on' : ''}" style="${duel(s, lui.style) > 0 ? 'box-shadow:inset 0 -3px 0 #6fae6a' : duel(s, lui.style) < 0 ? 'box-shadow:inset 0 -3px 0 #c8584a' : ''}">${STYLES[s].court}</button>`).join('')}</div>
-        <p class="muted" style="font-size:13px">Vert : ton style bat le leur (tes actions de ce type font plus mal, les leurs moins). Maîtrise de ${STYLES[moi.style].nom} : ${Math.round(club.maitrise[moi.style])}.</p>
+        <p class="muted" style="font-size:13px">Vert : ton style bat le leur (+3 % sur toutes tes actions). Maîtrise de ${STYLES[moi.style].nom} : ${Math.round(club.maitrise[moi.style])}.</p>
         ${[['largeur', 'Largeur'], ['pressing', 'Pressing'], ['bloc', 'Hauteur du bloc']].map(([c, n]) => `<div class="cur"><span>${n}</span><div class="seg">${[1, 2, 3, 4, 5].map(v => `<button data-c="${c}" data-v="${v}" class="${moi.curseurs[c] === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>`).join('')}` : ''}
         <div class="sect">Changements (${M.changements[k]}/3)${sortant ? ' · choisis le remplaçant' : ' · touche le joueur qui sort'}</div>
-        <p class="muted" style="font-size:13px;margin-top:0">Un joueur qui entre arrive avec tous ses coups (${points(COUPS)}).</p>
-        ${moi.onze.map(o => { const j = joueur(moi, o.id), st = M.stats[o.id]; return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}<small>${st.ok} réussie${st.ok > 1 ? 's' : ''}, ${st.rate} ratée${st.rate > 1 ? 's' : ''}${st.jaunes ? ' · 🟨' : ''}</small></span><span class="mo">${moralIcone(j.moral)}</span><span class="pp">${o.poste === 'GB' ? '' : points(M.coups[o.id] ?? 0)}</span><span class="lv">${j.niveau}</span></button>`; }).join('')}
+        ${moi.onze.map(o => { const j = joueur(moi, o.id), st = M.stats[o.id]; return `<button class="pl${sortant === o.id ? ' sel' : ''}" data-out="${o.id}"><span class="po ${o.poste}">${o.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}<small>${st.ok} réussie${st.ok > 1 ? 's' : ''}, ${st.rate} ratée${st.rate > 1 ? 's' : ''}${st.recup ? `, ${st.recup} ballon${st.recup > 1 ? 's' : ''} récupéré${st.recup > 1 ? 's' : ''}` : ''}${st.jaunes ? ' · 🟨' : ''}</small></span><span class="mo">${moralIcone(j.moral)}</span><span class="lv">${j.niveau}</span></button>`; }).join('')}
         ${sortant ? moi.banc.map(id => { const j = joueur(moi, id); return `<button class="pl banc" data-in="${id}"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom[0])}. ${esc(j.nom)}</span><span class="lv">${j.niveau}</span></button>`; }).join('') : ''}
         <div class="row"><button class="btn primary" id="aGo">Reprendre le match</button></div>`, { close: false, keep: true });
       bind(p, '[data-s]', el => { moi.style = el.dataset.s; moi.curseurs = { ...STYLES[moi.style].ideal }; sfx.menu(); draw(); });
       bind(p, '[data-c]', el => { moi.curseurs[el.dataset.c] = +el.dataset.v; sfx.menu(); draw(); });
       bind(p, '[data-out]', el => { if (M.changements[k] >= 3) { toast('Plus de changement possible.'); return; } sortant = sortant === el.dataset.out ? null : el.dataset.out; draw(); });
-      bind(p, '[data-in]', el => { if (remplacer(M, k, sortant, el.dataset.in)) { sortant = null; sfx.menu(); } draw(); });
+      bind(p, '[data-in]', el => { if (remplacer(M, k, sortant, el.dataset.in)) { sortant = null; sfx.menu(); } else toast('Pas maintenant : il a le ballon.'); draw(); });
       tap(p.querySelector('#aGo'), () => { closePanel(); res(); });
     };
     draw();
@@ -346,7 +337,7 @@ async function ecranNotes(G, M, k, notes) {
   const hj = M.sides.map(s => joueur(s, homme[0])).find(Boolean);
   const d = M.score[k] - M.score[1 - k];
   if (d > 0) sfx.victory?.();
-  const detail = st => [st.buts ? '⚽'.repeat(st.buts) : '', st.passes ? `${st.passes} passe${st.passes > 1 ? 's' : ''} déc.` : '', st.ok + st.rate ? `${st.ok}/${st.ok + st.rate} actions` : '', st.arrets ? `${st.arrets} arrêt${st.arrets > 1 ? 's' : ''}` : '',
+  const detail = st => [st.buts ? '⚽'.repeat(st.buts) : '', st.passes ? `${st.passes} passe${st.passes > 1 ? 's' : ''} déc.` : '', st.ok + st.rate ? `${st.ok}/${st.ok + st.rate} actions` : '', st.recup ? `${st.recup} récup.` : '', st.arrets ? `${st.arrets} arrêt${st.arrets > 1 ? 's' : ''}` : '',
     st.jaunes ? '🟨' : '', st.rouge ? '🟥' : '', st.entre > 0 ? `entré ${st.entre}'` : '', st.sorti && !st.rouge ? `sorti ${st.sorti}'` : ''].filter(Boolean).join(' · ');
   openPanel(`<h3>${d > 0 ? 'Victoire !' : d < 0 ? 'Défaite' : 'Match nul'} · ${M.score[k]} - ${M.score[1 - k]}</h3>
     <p class="muted" style="font-size:14px">Homme du match : <b>${esc(hj.prenom)} ${esc(hj.nom)}</b> (${homme[1]}).</p>
@@ -355,4 +346,3 @@ async function ecranNotes(G, M, k, notes) {
   tap($('panel').querySelector('[data-x]'), () => closePanel());
   await whenClosed();
 }
-export { NB_TOURS };
