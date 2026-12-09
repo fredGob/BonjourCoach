@@ -17,7 +17,8 @@ async function A() { await page.locator('#bA').dispatchEvent('pointerdown'); awa
 
 try {
 await page.goto(URL); await wait(800); await shot('01-titre');
-await page.locator('#titleBtns button').first().click(); await wait(400); await shot('02-choix-club');
+await page.locator('#titleBtns button').first().click(); await wait(400); await shot('02a-profil');
+await page.locator('#pPrenom').fill('Fred'); await page.locator('#pNom').fill('Gauthier'); await page.locator('#pOk').click(); await wait(400); await shot('02-choix-club');
 await page.locator('.clubc[data-id="staubin"]').click(); await wait(500);
 await shot('03-intro'); await dialogues(); await wait(300); await shot('04-complexe');
 // marcher au toucher vers le vestiaire

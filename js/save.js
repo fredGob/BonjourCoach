@@ -1,9 +1,11 @@
 // Sauvegarde : IndexedDB, 3 emplacements, versions et migrations (même principe que Brumes).
-export const SAVE_VERSION = 3;
+import { coachParDefaut } from './engine/coach.js';
+export const SAVE_VERSION = 4;
 const DB = 'bonjour-coach', STORE = 'parties', LS = 'bonjour-coach-partie-';
 const MIGRATIONS = {
   2: g => { g.tel = g.tel ?? { fils: {}, groupe: -1 }; return g; }, // téléphone (v0.2)
   3: g => { g.moi.banc = g.moi.banc ?? []; return g; }, // feuille de match (v0.3), complétée automatiquement
+  4: g => { g.coach = g.coach ?? coachParDefaut(); return g; }, // profil d'entraîneur (v0.14) : l'ancien coach en survêtement, modifiable depuis l'écran titre
 };
 export function migrate(g) {
   let v = g.v || 1;

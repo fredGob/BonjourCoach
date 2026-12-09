@@ -11,6 +11,7 @@ import * as S from '../engine/semaine.js';
 import * as Parole from '../ia/parole.js';
 import { iaActive } from '../ia/ia.js';
 import { sceneJoueur } from '../ia/banque.js';
+import { civilite, portraitImg } from './coach.js';
 
 export const SMS = {
   fatigue: ['Coach, je suis cuit 😮‍💨 Grosse journée au boulot, j\'ai plus de jambes.', 'J\'ai les cuisses en béton depuis la dernière séance…'],
@@ -53,7 +54,7 @@ export function recevoir(G, rng) {
     const h = G.histo[G.histo.length - 1];
     if (h) {
       const pres = fil(G, 'president', `${sc.president.nom} (président)`, 'staff'), d = h.score[0] - h.score[1];
-      poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, coach.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, coach. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
+      poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
     }
   }
   if (G.jour === 0) {
@@ -146,7 +147,7 @@ function liste() {
   const G = C.G, club = S.monClub(G);
   etat(G); fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe'); fil(G, 'momo', 'Momo (adjoint)', 'staff');
   const fils = Object.values(G.tel.fils).sort((a, b) => b.maj - a.maj);
-  const p = openPanel(`<div class="tel"><div class="thead"><b>Messages</b><small>${JOURS[G.jour]} · semaine ${G.semaine + 1}</small></div>
+  const p = openPanel(`<div class="tel"><div class="thead">${portraitImg(G.coach, 'pport tmoi')}<b>Messages</b><small>${JOURS[G.jour]} · semaine ${G.semaine + 1}</small></div>
     <div class="tlist">${fils.map(f => { const m = f.msgs[f.msgs.length - 1];
       return `<button class="tfil" data-f="${esc(f.id)}">${avatar(f, club)}<span class="tn"><b>${esc(f.nom)}</b><small>${m ? (m.attente && iaActive() ? '💬 Nouveau message' : (m.de === 'moi' ? 'Toi : ' : f.type === 'groupe' ? esc(m.de) + ' : ' : '') + m.t.replace(/<[^>]+>/g, '')) : '<i>Pas encore de message</i>'}</small></span>${f.nonLu ? `<span class="tnl">${f.nonLu}</span>` : ''}</button>`; }).join('')}</div>
     <button class="btn small tnew" id="tNew">✎ Écrire à un joueur</button></div>`, { keep: vue === 'liste' });

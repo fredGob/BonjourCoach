@@ -15,11 +15,13 @@ import { jourDeMatch, matchRapide } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
 import { ecranReglagesIA } from './ui/reglages-ia.js';
 import { ecusson, lookJoueur } from './ui/art.js';
+import { ecranProfil, portraitImg, civilite, accord } from './ui/coach.js';
+import { animeScene } from './ui/titre.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.13.1';
+export const VERSION = '0.14';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -223,7 +225,7 @@ async function finSaison(v) {
   const txt = {
     titre: ['CHAMPIONS ! Le district est à vous.', 'Le président pleure dans les bras de Josiane. Momo saute partout. Ce soir, la buvette ne fermera pas.'],
     disparition: [`Vous finissez ${v.rang}es. Ce n'est pas suffisant.`, 'La mairie récupère le stade. Le club disparaît. Le président range les fanions sans un mot.'],
-    renvoi: [`${v.rang}es à la mi-saison. ${nom} vous convoque.`, '« Je vous avais prévenu, coach. » Vous êtes renvoyé.'],
+    renvoi: [`${v.rang}es à la mi-saison. ${nom} vous convoque.`, `« Je vous avais prévenu, ${esc(civilite(G.coach))}. » Vous êtes ${accord(G.coach, 'renvoyé', 'renvoyée')}.`],
     fin: [`Fin de saison : vous terminez ${v.rang}es.`, G.clubId === 'staubin' ? 'Le club est sauvé ! Pas de titre, mais la mairie renonce au parking. Le stade vivra.' : 'Pas de titre cette fois. On remet ça l\'an prochain ?'],
   }[v.raison];
   await narrate(txt);
@@ -246,32 +248,38 @@ async function showTitle() {
   box.innerHTML = '';
   slots.forEach((g, i) => {
     const n = i + 1, b = document.createElement('button');
-    b.className = 'btn slot';
+    b.className = 'tslot' + (g ? '' : ' vide');
     if (g) {
-      const c = CLUBS.find(x => x.id === g.clubId);
-      b.innerHTML = `<span>Partie ${n} · ${esc(c.nom)}</span><small>${g.fini ? 'Saison terminée' : `Semaine ${g.semaine + 1}/22 · ${JOURS[g.jour]}`} · ${S.rang(g.S, g.me)}e</small>`;
+      const c = CLUBS.find(x => x.id === g.clubId), qui = g.coach && !g.coach.defaut ? `${esc(g.coach.prenom)} ${esc(g.coach.nom)}` : `Partie ${n}`;
+      b.innerHTML = `<span class="tav2">${portraitImg(g.coach)}${ecusson(c, 22)}</span><span class="tx"><b>${qui}</b><small>${esc(c.nom)}</small><small>${g.fini ? 'Saison terminée' : `Semaine ${g.semaine + 1}/22 · ${JOURS[g.jour].toLowerCase()}`}${g.semaine || g.fini ? ` · ${S.rang(g.S, g.me)}e` : ''}</small></span><span class="chev">›</span>`;
       tap(b, () => slotMenu(n, g));
     } else {
-      b.innerHTML = `<span>Emplacement ${n} : nouvelle saison</span><small>Choisir un club</small>`;
+      b.innerHTML = `<span class="tav2">+</span><span class="tx"><b>Nouvelle saison</b><small>Emplacement ${n} libre</small></span>`;
       tap(b, () => newGame(n));
     }
     box.appendChild(b);
   });
+  const outils = $('titleOutils'); outils.innerHTML = '';
   const mr = document.createElement('button');
-  mr.className = 'btn slot';
-  mr.innerHTML = '<span>Match rapide</span><small>Débogage · deux équipes de même niveau, moral neutre</small>';
+  mr.className = 'btn'; mr.textContent = '⚡ Match rapide'; mr.title = 'Débogage : deux équipes de même niveau, moral neutre, rien enregistré';
   tap(mr, () => lancerMatchRapide());
-  box.appendChild(mr);
   const ia = document.createElement('button');
-  ia.className = 'btn small'; ia.style.alignSelf = 'center';
-  const lib = () => { const R = IA.reglages(); ia.textContent = `Réglages de l'IA : ${!IA.iaActive() ? 'aucune' : R.mode === 'compatible' ? (R.modele || 'ma clé') : R.mode === 'relais' ? 'relais' : 'automatique'}`; };
+  ia.className = 'btn';
+  const lib = () => { const R = IA.reglages(); ia.textContent = `✦ IA : ${!IA.iaActive() ? 'aucune' : R.mode === 'compatible' ? (R.modele || 'ma clé') : R.mode === 'relais' ? 'relais' : 'auto'}`; };
   lib(); tap(ia, async () => { sfx.menu(); await ecranReglagesIA(); lib(); });
-  box.appendChild(ia);
+  outils.append(mr, ia);
   $('title').classList.add('on');
+  animeScene($('tcv'), () => $('title').classList.contains('on'));
 }
 function slotMenu(n, g) {
-  const p = openPanel(`<h3>Partie ${n}</h3><div class="col"><button class="btn primary" id="sGo">Continuer</button><button class="btn danger" id="sDel">Effacer cette partie</button></div>`);
+  const c = CLUBS.find(x => x.id === g.clubId), moi = g.coach && !g.coach.defaut;
+  const p = openPanel(`<h3>Partie ${n}</h3><p class="muted">${moi ? `${esc(g.coach.prenom)} ${esc(g.coach.nom)}, ${g.coach.age} ans · ` : ''}${esc(c.nom)}</p><div class="col"><button class="btn primary" id="sGo">Continuer</button><button class="btn" id="sProf">${moi ? 'Modifier mon profil' : 'Créer mon profil d\'entraîneur'}</button><button class="btn danger" id="sDel">Effacer cette partie</button></div>`);
   tap(p.querySelector('#sGo'), () => { closePanel(); startGame(g); });
+  tap(p.querySelector('#sProf'), async () => {
+    const prof = await ecranProfil(g.coach, { titre: moi ? 'Ton profil' : 'Qui es-tu, coach ?', valider: 'Enregistrer' });
+    if (prof) { g.coach = prof; await saveSlot(g); }
+    showTitle();
+  });
   tap(p.querySelector('#sDel'), async () => { if (await confirmBox('Effacer définitivement cette partie ?', 'Effacer', 'Annuler')) { await deleteSlot(n); closeAll(); showTitle(); } });
 }
 async function lancerMatchRapide() {
@@ -281,9 +289,12 @@ async function lancerMatchRapide() {
   try { await matchRapide(C.G); } finally { C.G = prec; C.busy = false; closeAll(); showTitle(); }
 }
 async function newGame(slot) {
+  const coach = await ecranProfil();
+  if (!coach) return;
   $('title').classList.remove('on');
   const id = await M.choixClub();
   const g = S.nouvellePartie(slot, id);
+  g.coach = coach;
   await startGame(g, true);
 }
 async function startGame(g, fresh = false) {
@@ -296,10 +307,15 @@ async function startGame(g, fresh = false) {
     C.busy = true;
     try {
       const sc = SCENARIOS[g.clubId], club = S.monClub(g), nom = sc.president.nom.split(' ')[0];
+      const co = g.coach;
       await narrate([`Premier jour à ${esc(club.nom)}. Le parking est à moitié vide, le club-house sent le café.`]);
-      await say(sc.intro.map(([w, t]) => [sc.president.nom, t]));
+      // le président accueille le coach par son nom
+      const accueil = t => t.replace('Coach… merci d\'être venu.', `${esc(civilite(co))}… merci d'être ${accord(co, 'venu', 'venue')}.`)
+        .replace('Ah, le nouveau coach !', `Ah, ${esc(civilite(co))}, ${accord(co, 'le nouveau', 'la nouvelle')} coach !`)
+        .replace('Bienvenue aux Tilleuls, coach !', `Bienvenue aux Tilleuls, ${esc(co.prenom || 'coach')} !`);
+      await say(sc.intro.map(([w, t]) => [sc.president.nom, co && !co.defaut ? accueil(t) : t]));
       await say([
-        'Salut coach, moi c\'est Momo, ton adjoint. Bienvenue !',
+        `Salut ${co?.prenom ? esc(co.prenom) : 'coach'}, moi c\'est Momo, ton adjoint. Bienvenue !`,
         'Je t\'explique : le match, c\'est le dimanche. Avant, tu as six jours au complexe.',
         'Sur le terrain, tu me trouves pour les séances : trois par semaine, pas plus.',
         'Dans ton bureau : le tableau tactique, et l\'écran pour visionner l\'adversaire. Pense à le faire, chaque style a ses faiblesses.',

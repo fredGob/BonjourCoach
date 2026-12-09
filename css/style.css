@@ -43,16 +43,57 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 
 .full{position:absolute;inset:0;z-index:30;display:none;flex-direction:column}
 .full.on{display:flex}
-#title{background:radial-gradient(ellipse at 50% 35%,#2f5a3c,#13201a 72%);align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;overflow:hidden}
-.tlines{position:absolute;inset:0;pointer-events:none;opacity:.16;background:
-  radial-gradient(circle at 50% 50%,transparent 0 22%,#fff 22% 22.6%,transparent 22.7%),
-  linear-gradient(#fff,#fff) 50% 50%/100% 2px no-repeat,
-  repeating-linear-gradient(180deg,rgba(255,255,255,.25) 0 60px,transparent 60px 120px)}
-.logo{font-size:56px;margin:0 0 14px;letter-spacing:.06em;font-weight:400;color:#f0ead8;line-height:.95;position:relative;text-shadow:0 3px 0 rgba(0,0,0,.35)}
-.logo span{font-size:72px;color:var(--accent)}
-.tag{margin:0;color:var(--ink2);letter-spacing:.2em;text-transform:uppercase;font-size:13px;position:relative}
-.tbtns{display:flex;flex-direction:column;gap:10px;align-items:stretch;width:min(320px,90%);position:relative}
-.ver{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));font-size:13px;color:#8a968e;margin:0}
+#title{background:#16221c;overflow:hidden}
+.tscene{position:relative;flex:none;height:min(50%,420px);overflow:hidden;background:#141a2e}
+.tscene canvas{position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:100%;min-width:100%;aspect-ratio:180/150;image-rendering:pixelated;image-rendering:crisp-edges}
+.tscene::after{content:'';position:absolute;left:0;right:0;bottom:0;height:28px;background:linear-gradient(180deg,transparent,#16221c)}
+.tlogo{position:absolute;left:0;right:0;top:calc(18px + env(safe-area-inset-top));text-align:center}
+.logo{font-size:44px;margin:4px 0 0;letter-spacing:.04em;font-weight:400;color:#f4eedc;line-height:1;text-shadow:0 3px 0 #0b0e18,0 0 18px rgba(0,0,0,.5)}
+.logo span{color:var(--accent);display:block;font-size:58px}
+.tag{margin:0;color:#c8c0d8;letter-spacing:.24em;text-transform:uppercase;font-size:12px;text-shadow:0 2px 0 #0b0e18}
+.tbas{flex:1;min-height:0;overflow:auto;touch-action:pan-y;padding:6px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.tsect{font-size:12px;color:var(--ink2);letter-spacing:.14em;text-transform:uppercase;margin:2px 2px 0}
+.tbtns{display:flex;flex-direction:column;gap:8px}
+.tslot{display:flex;align-items:center;gap:12px;background:var(--card2);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 12px 8px 8px;text-align:left;min-height:66px}
+.tslot:active{transform:translateY(2px)}
+.tslot .tav2{position:relative;flex:none;width:52px;height:52px;border-radius:10px;background:#1a2620;display:grid;place-items:center}
+.tslot .tav2 .pport{width:48px;height:48px}
+.tslot .tav2 .ecu{position:absolute;right:-6px;bottom:-6px;width:22px;height:25px}
+.tslot .tx{flex:1;min-width:0}
+.tslot b{display:block;font-weight:400;font-size:calc(17px*var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tslot small{display:block;color:var(--ink2);font-size:13px;line-height:1.35}
+.tslot .chev{color:var(--accent);font-size:24px;flex:none}
+.tslot.vide{background:transparent;border:1.5px dashed rgba(216,176,64,.45)}
+.tslot.vide .tav2{background:rgba(216,176,64,.12);color:var(--accent);font-size:30px}
+.toutils{display:flex;gap:8px;margin-top:4px}
+.toutils .btn{flex:1;font-size:14px;padding:9px 8px;background:transparent;border-color:rgba(255,255,255,.16);color:var(--ink2)}
+.ver{text-align:center;font-size:12px;color:#6e7a72;margin:2px 0 0}
+.pport{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+
+/* profil d'entraîneur */
+.prof{display:flex;gap:14px;align-items:flex-start}
+.pvue{display:flex;flex-direction:column;gap:8px;align-items:center;flex:none}
+.pgrand{width:108px;height:108px;image-rendering:pixelated;image-rendering:crisp-edges;background:radial-gradient(circle at 50% 40%,#3a5a46,#1a2620);border-radius:14px;border:1px solid rgba(255,255,255,.12)}
+.pid{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pid label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:3px;letter-spacing:.04em}
+.pid input{font:inherit;font-size:17px;color:var(--ink);background:#1a2620;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:8px 10px;width:100%;-webkit-user-select:text;user-select:text;touch-action:manipulation}
+.pid input:focus{outline:none;border-color:var(--accent)}
+.pid input.manque{border-color:var(--danger)}
+.pligne{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--ink2)}
+.pstep{display:flex;align-items:center;gap:4px}
+.pstep button,.pcyc button{width:38px;height:38px;border-radius:9px;background:var(--card2);border:1px solid rgba(255,255,255,.14);font-size:20px}
+.pstep b{min-width:34px;text-align:center;font-weight:400;font-size:18px;color:var(--ink)}
+.pgenre button{padding:7px 4px}
+.popts{display:flex;flex-direction:column;gap:7px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px}
+.prow>span{font-size:14px;color:var(--ink2);flex:none;width:76px}
+.pnu{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pcol{width:32px;height:32px;border-radius:50%;border:2px solid rgba(0,0,0,.5)}
+.pcol.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+.pcyc{display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end}
+.pcyc b{font-weight:400;font-size:15px;flex:1;text-align:center;max-width:150px}
+.pmini{flex:none;width:130px}
+.pmini button{padding:7px 4px}
 
 .btn{background:var(--card2);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:12px 18px;font-size:calc(17px*var(--fs));text-align:center}
 .btn.primary{background:linear-gradient(180deg,#e0bc58,#a8862c);color:#17171c;border-color:#5e4a14;font-weight:700}
@@ -158,6 +199,7 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .thead{display:flex;align-items:center;gap:10px;padding:2px 52px 10px 2px;border-bottom:1px solid #35423b}
 .thead b{font-size:18px;font-weight:600}
 .thead small{color:var(--ink2);font-size:12px;margin-left:auto}
+.tmoi{width:34px;height:34px;border-radius:8px;background:#1a2620}
 .tback{font-size:30px;line-height:1;width:32px;height:36px;color:var(--accent)}
 .tav{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff;border:2px solid rgba(255,255,255,.15)}
 .tlist{display:flex;flex-direction:column;overflow:auto;max-height:60vh}

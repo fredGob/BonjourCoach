@@ -3,6 +3,7 @@ import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
 import { echangeJoueur, personnalite } from './ia.js';
+import { civilite } from '../engine/coach.js';
 
 export function statutJoueur(G, j) {
   if (j.nonConvoque === G.semaine - 1) return 'pas convoqué dimanche dernier';
@@ -30,7 +31,8 @@ export function situation(G, rng) {
     ? ' LA SAISON N\'A PAS COMMENCÉ : aucun match officiel joué, on sort de la préparation d\'été, le nouveau coach vient d\'arriver. Ne parle ni de résultats, ni de série, ni de « forme du moment ».'
     : ` Résultats récents : ${G.histo.slice(-3).map(x => `${x.score[0]}-${x.score[1]} contre ${x.adv}`).join(', ')}.`;
   const seance = G.moi.derniere ? ` Dernière séance : ${G.moi.derniere.theme} (${G.moi.derniere.etoiles}/3 étoiles${G.moi.derniere.intense ? ', intense' : ''}), ${G.moi.derniere.semaine === G.semaine ? 'cette semaine' : 'la semaine dernière'}.` : '';
-  return debut + seance + ` ${club.nom}, ${sc.titre.toLowerCase()}. Objectif : ${sc.objectif} On est ${JOURS[G.jour].toLowerCase()}, semaine ${G.semaine + 1}/22, l'équipe est ${G.semaine ? `${r}e au classement` : 'avant la 1re journée'}.`
+  const co = G.coach && !G.coach.defaut ? ` Le coach : ${G.coach.prenom} ${G.coach.nom}, ${G.coach.age} ans, ${G.coach.genre === 'f' ? 'une femme' : 'un homme'} (les joueurs l'appellent « coach », le président et les adultes du club « ${civilite(G.coach)} »).` : '';
+  return co + debut + seance + ` ${club.nom}, ${sc.titre.toLowerCase()}. Objectif : ${sc.objectif} On est ${JOURS[G.jour].toLowerCase()}, semaine ${G.semaine + 1}/22, l'équipe est ${G.semaine ? `${r}e au classement` : 'avant la 1re journée'}.`
     + ` Dimanche : ${pm.dom ? 'réception de' : 'déplacement chez'} ${pm.club.nom} (${rumeur}).`;
 }
 // cas d'un joueur qui vient parler au coach

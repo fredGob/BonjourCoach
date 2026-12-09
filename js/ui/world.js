@@ -1,7 +1,8 @@
 // Le complexe sportif vu de dessus : terrain, vestiaire, bureaux, parking.
 // Déplacement au toucher (chemin le plus court) ou aux flèches, bouton A pour interagir (repris de Brumes).
 import { C, $ } from '../ctx.js';
-import { drawPerson, COACH, lookJoueur } from './art.js';
+import { drawPerson, lookJoueur } from './art.js';
+import { lookCoach } from './coach.js';
 import { sfx } from '../audio.js';
 import { advance, dialogOpen } from './dialogue.js';
 
@@ -169,7 +170,7 @@ function render(now) {
   const bx = 7.5 + Math.sin(now / 1300) * 3, by = 5.5 + Math.sin(now / 900) * 1.5;
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx * T - CAM.x, by * T - CAM.y - Math.abs(Math.sin(now / 250)) * T * 0.15, T * 0.11, 0, 7); ctx.fill(); ctx.stroke();
   const gens = hooks.pnj().map(n => ({ x: n.x, y: n.y, dir: n.dirNow || n.dir, look: n.look, step: 0, bulle: n.bulle }));
-  gens.push({ x: P.fx, y: P.fy, dir: P.dir, look: COACH, step: P.moving ? (Math.floor(P.t * 2) % 2 ? 1 : 2) : 0, moi: true });
+  gens.push({ x: P.fx, y: P.fy, dir: P.dir, look: lookCoach(C.G?.coach), step: P.moving ? (Math.floor(P.t * 2) % 2 ? 1 : 2) : 0, moi: true });
   gens.sort((a, b) => a.y - b.y);
   if (focus) {
     // projecteur : le reste du complexe s'assombrit
@@ -266,7 +267,7 @@ $('world').addEventListener('pointerdown', e => {
 });
 const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
-  if (!C.G) return;
+  if (!C.G || e.target.closest?.('input, textarea')) return;
   if (KEYS[e.key]) { e.preventDefault(); held = KEYS[e.key]; path = []; }
   if (e.key === ' ' || e.key === 'Enter') { if (document.querySelector('.ov.on') || document.querySelector('.full.on')) return; e.preventDefault(); if (!advance()) interagir(); }
 });

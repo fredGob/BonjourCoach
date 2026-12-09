@@ -9,6 +9,7 @@ export function drawPerson(c, px, py, s, dir, step, look) {
   c.fillStyle = look.jambes || '#2a2530';
   c.fillRect(-s * 0.13, s * 0.18 - (step === 1 ? leg : 0), s * 0.1, s * 0.24);
   c.fillRect(s * 0.03, s * 0.18 - (step === 2 ? leg : 0), s * 0.1, s * 0.24);
+  if (look.longs && dir !== 'down') { c.fillStyle = look.cheveux; c.fillRect(-s * 0.17, -s * 0.24, s * 0.34, s * 0.26); }
   if (look.short) { c.fillStyle = look.short; c.fillRect(-s * 0.2, s * 0.16, s * 0.4, s * 0.12); }
   c.fillStyle = look.manteau; c.strokeStyle = L; c.lineWidth = s * 0.045;
   c.beginPath(); c.moveTo(-s * 0.2, -s * 0.06); c.lineTo(s * 0.2, -s * 0.06); c.lineTo(s * 0.24, s * 0.22); c.lineTo(-s * 0.24, s * 0.22); c.closePath(); c.fill(); c.stroke();
@@ -23,6 +24,7 @@ export function drawPerson(c, px, py, s, dir, step, look) {
     c.fillStyle = L;
     const ex = dir === 'left' ? [-s * 0.1] : dir === 'right' ? [s * 0.1] : [-s * 0.065, s * 0.065];
     ex.forEach(e => { c.fillRect(hx + e - s * 0.018, -s * 0.24, s * 0.036, s * 0.05); });
+    if (look.longs) { c.fillStyle = look.cheveux; c.fillRect(hx - s * 0.19, -s * 0.3, s * 0.07, s * 0.3); c.fillRect(hx + s * 0.12, -s * 0.3, s * 0.07, s * 0.3); }
     if (look.barbe) { c.fillStyle = look.cheveux; c.beginPath(); c.arc(hx, -s * 0.15, s * 0.1, 0, Math.PI); c.fill(); }
   }
   if (look.casquette) { c.fillStyle = look.casquette; c.beginPath(); c.arc(hx, -s * 0.3, s * 0.17, Math.PI, 0); c.fill(); if (dir === 'down') c.fillRect(hx - s * 0.17, -s * 0.31, s * 0.34, s * 0.06); }
