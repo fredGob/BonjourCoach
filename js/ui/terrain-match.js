@@ -1,5 +1,5 @@
-// Terrain du match, vertical, aux vraies proportions (68 × 105) : les 22 joueurs en pions numérotés.
-// Notre équipe attaque vers le haut. Chaque attaque a sa petite animation (le ballon passe de joueur en joueur),
+// Terrain du match, horizontal, aux vraies proportions (105 × 68) : les 22 joueurs en pions numérotés.
+// Notre équipe attaque de gauche à droite (dans le code : « vers le haut », le dessin fait pivoter le terrain). Chaque attaque a sa petite animation (le ballon passe de joueur en joueur),
 // une attaque ratée finit chez l'adversaire, un KO finit au fond des filets.
 // Coordonnées « terrain » : x de 0 à 68 (gauche → droite), y de 0 (but du haut) à 105 (notre but).
 import { joueur } from '../engine/combat.js';
@@ -51,11 +51,16 @@ export function creerTerrain(cv, M, k) {
   T.redim = () => {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
-    ech = Math.min((W - 12) / LARG, (H - 12) / LONG); ox = (W - LARG * ech) / 2; oy = (H - LONG * ech) / 2;
+    ech = Math.min((W - 26) / LONG, (H - 12) / LARG); ox = (W - LONG * ech) / 2; oy = (H - LARG * ech) / 2;
   };
-  const X = x => ox + x * ech, Y = y => oy + y * ech;
+  // terrain → écran : la longueur à l'horizontale, notre but à gauche
+  const SX = (x, y) => ox + (LONG - y) * ech, SY = (x, y) => oy + x * ech;
+  // tracé du terrain dans un repère pivoté d'un quart de tour (coordonnées terrain × ech)
+  const X = x => x * ech, Y = y => y * ech;
   function pelouse() {
+    ctx.setTransform(devicePixelRatio || 1, 0, 0, devicePixelRatio || 1, 0, 0);
     ctx.fillStyle = '#2f5f2e'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(ox + LONG * ech, oy); ctx.rotate(Math.PI / 2);
     for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 2 ? '#3d7a3a' : '#43833f'; ctx.fillRect(X(0) - 4, Y(i * LONG / 14), LARG * ech + 8, LONG * ech / 14 + 1); }
     ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(1.2, ech * 0.22);
     ctx.strokeRect(X(0), Y(0), LARG * ech, LONG * ech);
@@ -73,12 +78,13 @@ export function creerTerrain(cv, M, k) {
       ctx.strokeRect(X(30.34), Y(haut ? -2.4 - g : LONG), 7.32 * ech, (2.4 + g) * ech);
       ctx.lineWidth = Math.max(1.2, ech * 0.22); ctx.strokeStyle = 'rgba(255,255,255,.75)';
     }
+    ctx.restore();
   }
   function pions() {
-    const r = Math.max(7, ech * 1.9);
+    const r = Math.max(8, ech * 2.2);
     ctx.font = `bold ${Math.round(r * 1.05)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const kk of [1 - k, k]) for (const p of T.joueurs[kk]) {
-      const x = X(p.x), y = Y(p.y), c = coul[kk], gb = p.poste === 'GB';
+      const x = SX(p.x, p.y), y = SY(p.x, p.y), c = coul[kk], gb = p.poste === 'GB';
       ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + r * 0.75, r * 0.95, r * 0.42, 0, 0, 7); ctx.fill();
       ctx.fillStyle = gb ? '#d8b040' : c.fond; ctx.strokeStyle = T.actif === p ? '#ffe680' : gb ? '#222' : c.bord;
       ctx.lineWidth = T.actif === p ? 3 : 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
@@ -86,15 +92,15 @@ export function creerTerrain(cv, M, k) {
     }
   }
   function balle() {
-    const b = T.ballon, r = Math.max(3.5, ech * 0.9) * (1 + b.h * 0.6);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(X(b.x) + b.h * 6, Y(b.y) + 2 + b.h * 8, r, r * 0.5, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(X(b.x), Y(b.y) - b.h * 10, r, 0, 7); ctx.fill(); ctx.stroke();
+    const b = T.ballon, r = Math.max(3.5, ech * 0.9) * (1 + b.h * 0.6), bx = SX(b.x, b.y), by = SY(b.x, b.y);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bx + b.h * 6, by + 2 + b.h * 8, r, r * 0.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(bx, by - b.h * 10, r, 0, 7); ctx.fill(); ctx.stroke();
   }
   function bandeau() {
     if (!T.texte) return;
     const { txt, coul: cc, t0 } = T.texte, a = Math.min(1, (performance.now() - t0) / 200);
-    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H * 0.42); ctx.scale(0.7 + 0.3 * a, 0.7 + 0.3 * a);
-    ctx.font = 'bold 56px Georgia,serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H / 2); ctx.scale(0.7 + 0.3 * a, 0.7 + 0.3 * a);
+    ctx.font = `bold ${Math.round(Math.min(56, H * 0.3))}px Georgia,serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 7; ctx.strokeStyle = cc; ctx.strokeText(txt, 0, 0); ctx.fillStyle = '#ffe680'; ctx.fillText(txt, 0, 0); ctx.restore();
   }
 

@@ -78,7 +78,10 @@ async function combat(G, M, k, connu) {
   const maj = () => {
     $('mscore').innerHTML = `${equipe(k)}<div class="bsc"><b>${sv[k]} - ${sv[1 - k]}</b><small>${M.fini ? 'Fin' : `${M.mitemps === 1 ? '1re' : '2e'} m-t · tour ${Math.min(TOURS, M.t + 1)}/${TOURS}`}<br>${minute(M)}'</small></div>${equipe(1 - k)}`;
   };
-  const dire = async (t, ms = 900) => { $('mlog').innerHTML = t; await pause(ms); };
+  // fil du match : la dernière ligne en haut, les précédentes en dessous, plus pâles
+  const fil = [];
+  const ecrire = t => { fil.unshift(t); fil.length = Math.min(fil.length, 14); $('mlog').innerHTML = fil.map((x, i) => `<div class="${i ? 'vieux' : ''}">${x}</div>`).join(''); };
+  const dire = async (t, ms = 900) => { ecrire(t); await pause(ms); };
   tap($('mlog'), () => { rapide.on = true; T.vitesse = 3; });
   maj();
   foot.sifflet();
@@ -105,7 +108,7 @@ async function combat(G, M, k, connu) {
       const nous = e.k === k, nom = esc(M.sides[e.k].club.court);
       if (e.type === 'premier') await dire(`${nom} est ${nous ? 'plus rapide : vous jouez' : 'plus rapide : ils jouent'} en premier.`, 700);
       else if (e.type === 'attaque') {
-        $('mlog').innerHTML = `${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`;
+        ecrire(`<span class="${nous ? 'good' : 'bad'}">${minute(M)}' ${nom}</span> · <b>${esc(e.nom)}</b> !`);
         const ko = evs.slice(i + 1).some(x => x.type === 'but' && x.k === e.k) && !evs.slice(i + 1).some(x => x.type === 'attaque' && x.k === e.k);
         await T.attaque(e, ko);
         if (e.rate) { foot.rate(); await dire('C\'est raté ! Ballon perdu.', 650); continue; }

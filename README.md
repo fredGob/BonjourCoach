@@ -75,10 +75,11 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
-## v0.13 : terrain vertical avec pions
+## v0.13 : terrain horizontal avec pions
 
-`js/ui/terrain-match.js` : terrain aux vraies proportions (68 × 105, tracé à l'échelle) qui remplit l'écran entre le bandeau
-et le menu d'attaques ; les 22 joueurs en pions numérotés (gardiens en jaune), nous en bas attaquant vers le haut.
+`js/ui/terrain-match.js` : terrain horizontal aux vraies proportions (105 × 68, tracé à l'échelle) sur toute la largeur de l'écran,
+nous à gauche attaquant vers la droite ; les 22 joueurs en pions numérotés (gardiens en jaune). Dessous, le fil du match
+(dernière action en haut).
 Chaque attaque a sa petite animation (`SCENES`, une par attaque : passes, appels, ballon long aérien, pressing…) ;
 raté = interception par le défenseur le plus proche, dégâts = frappe repoussée par le gardien, KO = but (filet qui se gonfle,
 « BUT ! », célébration au poteau de corner). Bandeau du haut : écusson, style, PV, souffle et crans des deux équipes ;
