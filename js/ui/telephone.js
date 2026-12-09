@@ -1,0 +1,173 @@
+// Le téléphone du coach : une messagerie pour parler aux joueurs, à Momo, au président et au groupe.
+// Les messages arrivent au début de chaque journée ; répondre ou écrire compte comme « parler » au joueur
+// (une fois par semaine, comme au vestiaire). Tout l'historique est dans G.tel (sauvegardé).
+import { C, $, tap, esc, toast } from '../ctx.js';
+import { sfx, buzz } from '../audio.js';
+import { openPanel, closePanel } from './dialogue.js';
+import { SCENARIOS, JOURS } from '../data.js';
+import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
+import * as S from '../engine/semaine.js';
+
+export const SMS = {
+  fatigue: ['Coach, je suis cuit 😮‍💨 Grosse journée au boulot, j\'ai plus de jambes.', 'J\'ai les cuisses en béton depuis la dernière séance…'],
+  inquiet: ['Coach, je peux te poser une question ? Je joue dimanche ?', 'Franchement je sais pas trop où j\'en suis dans l\'équipe…'],
+  retard: ['Coach je serai un peu en retard ce soir, le boulot 😩', 'Je finis tard ce soir, j\'arrive pour l\'échauffement promis 🙏', 'Ma fille est malade, je ferai au mieux pour venir.'],
+  rumeur: s => `Mon beau-frère a vu leur dernier match : d'après lui ils jouent ${s}. À vérifier hein 😅`,
+  content: ['Bien rentré coach ! Grosse séance, ça fait du bien 💪', 'Les gars sont chauds pour dimanche 🔥'],
+};
+
+function etat(G) {
+  if (!G.tel) G.tel = { fils: {}, groupe: -1 };
+  return G.tel;
+}
+function fil(G, id, nom, type, jid) {
+  const t = etat(G);
+  if (!t.fils[id]) t.fils[id] = { id, nom, type, jid, msgs: [], nonLu: 0, rep: null, maj: 0 };
+  return t.fils[id];
+}
+function poster(G, f, de, texte, { lu = false } = {}) {
+  f.msgs.push({ de, t: texte, s: G.semaine, j: G.jour });
+  if (f.msgs.length > 40) f.msgs.splice(0, f.msgs.length - 40);
+  f.maj = G.semaine * 7 + G.jour + f.msgs.length / 1000;
+  if (de !== 'moi' && !lu) f.nonLu++;
+}
+const nomJ = j => `${j.prenom} ${j.nom}`;
+const filJoueur = (G, j) => fil(G, j.id, nomJ(j), 'joueur', j.id);
+export function nonLus(G) { return G?.tel ? Object.values(G.tel.fils).reduce((s, f) => s + f.nonLu, 0) : 0; }
+
+// ------------------------------------------------------------------ messages entrants (début de journée)
+export function recevoir(G, rng) {
+  if (G.fini || G.jour >= 6) return 0;
+  const avant = nonLus(G), club = S.monClub(G), pm = S.prochainMatch(G), sc = SCENARIOS[G.clubId];
+  const momo = fil(G, 'momo', 'Momo (adjoint)', 'staff');
+  if (G.jour === 0) {
+    poster(G, momo, 'eux', `Semaine ${G.semaine + 1} ! Dimanche on ${pm.dom ? 'reçoit' : 'va chez'} ${esc(pm.club.nom)}. Trois séances au programme, je t'attends sur le terrain 👍`);
+    const h = G.histo[G.histo.length - 1];
+    if (h) {
+      const pres = fil(G, 'president', `${sc.president.nom} (président)`, 'staff'), d = h.score[0] - h.score[1];
+      poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, coach.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, coach. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
+    }
+  }
+  if (G.jour === 5) {
+    const gr = fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe');
+    poster(G, gr, 'Momo', `Convocation demain ${pm.dom ? '13h30 au stade' : '12h45 au parking du club, on part en covoiturage'}. Pensez aux chaussettes cette fois 🙄`);
+    const j = rng.pick(club.joueurs); poster(G, gr, j.prenom, rng.pick(['👍', 'Présent 💪', 'Ok coach !', 'Je prends les plots ⚽']));
+  }
+  // un ou deux joueurs écrivent, selon leur état
+  const n = rng.chance(0.65) ? (rng.chance(0.3) ? 2 : 1) : 0;
+  const deja = new Set();
+  for (let i = 0; i < n; i++) {
+    const fatigues = club.joueurs.filter(j => j.forme < 55), tristes = club.joueurs.filter(j => j.moral <= 1);
+    let j, cas;
+    if (tristes.length && rng.chance(0.5)) { j = rng.pick(tristes); cas = 'inquiet'; }
+    else if (fatigues.length && rng.chance(0.5)) { j = rng.pick(fatigues); cas = 'fatigue'; }
+    else { j = rng.pick(club.joueurs); cas = rng.chance(0.4) ? 'rumeur' : rng.chance(0.6) ? 'retard' : 'content'; }
+    if (deja.has(j.id)) continue; deja.add(j.id);
+    const f = filJoueur(G, j);
+    if (cas === 'rumeur') { const s = rng.chance(0.7) ? pm.club.style : rng.pick(CYCLE); poster(G, f, 'eux', SMS.rumeur(`<b>${STYLES[s].nom}</b>`)); }
+    else poster(G, f, 'eux', rng.pick(SMS[cas]));
+    f.rep = cas;
+  }
+  return nonLus(G) - avant;
+}
+export function notifier(nb) {
+  if (!nb) return;
+  sfx.menu(); setTimeout(() => sfx.menu(), 140); buzz([40, 60, 40]);
+  toast(`📱 ${nb} nouveau${nb > 1 ? 'x' : ''} message${nb > 1 ? 's' : ''}`, 2500);
+  majBadge();
+}
+
+// ------------------------------------------------------------------ réponses du coach
+// chaque réponse : { t: texte du coach, f: (G, j) => texte de la réponse du joueur ou null }
+function reponses(G, f) {
+  const club = S.monClub(G), j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
+  if (f.type === 'groupe') {
+    if (etat(G).groupe === G.semaine) return [];
+    return [
+      { t: 'Gros match dimanche, tout le monde présent ! 💪', effet: () => { club.je = Math.min(100, club.je + 1); etat(G).groupe = G.semaine; return 'groupe'; } },
+      { t: 'Merci pour l\'engagement cette semaine les gars 👏', effet: () => { for (const x of club.joueurs) if (x.moral <= 1) x.moral++; etat(G).groupe = G.semaine; return 'groupe'; } },
+    ];
+  }
+  if (f.id === 'momo') return [{ t: 'Ça marche Momo, à tout à l\'heure 👍', effet: () => 'Top coach 👌' }];
+  if (f.id === 'president') return [{ t: 'Bien reçu président, on travaille.', effet: () => 'Je l\'espère.' }];
+  if (!j) return [];
+  const parle = () => S.parler(G, j);
+  const base = [];
+  if (f.rep === 'inquiet') {
+    base.push({ t: 'Oui, tu seras titulaire dimanche.', effet: () => { const ok = S.promettre(G, j); return ok ? 'Merci coach !! Je vais tout donner 🙏' : 'Merci coach.'; }, note: 'Promesse : s\'il ne joue pas dimanche, son moral chutera.' });
+    base.push({ t: 'Ça dépendra des entraînements. Montre-moi.', effet: () => { parle(); return 'Ok coach, je vais bosser 💪'; } });
+  } else if (f.rep === 'fatigue') {
+    base.push({ t: 'Repose-toi bien ce soir, on gère la charge.', effet: () => { parle(); return 'Merci coach, ça fait du bien de l\'entendre 🙏'; } });
+    base.push({ t: 'Pas d\'excuse, on lâche rien !', effet: () => (j.moral > 0 && j.forme < 45 ? (j.moral--, 'Ok…') : 'Ok coach 😤') });
+  } else if (f.rep === 'retard' || f.rep === 'rumeur' || f.rep === 'content') {
+    base.push({ t: f.rep === 'rumeur' ? 'Merci pour l\'info, je regarde ça 👀' : 'Pas de souci, merci de prévenir 👍', effet: () => { parle(); return '👍'; } });
+  }
+  base.push({ t: 'Comment tu te sens ?', effet: () => { parle(); return `Forme ${j.forme >= 80 ? 'au top' : j.forme >= 60 ? 'correcte' : 'pas terrible'} (${Math.round(j.forme)} %), et le moral… ${MORAL[j.moral].toLowerCase()}.`; } });
+  base.push({ t: 'Je compte sur toi dimanche 💪', effet: () => (parle() ? 'Merci coach, tu peux compter sur moi !' : 'Oui coach, tu me l\'as déjà dit 😄') });
+  return base;
+}
+
+// ------------------------------------------------------------------ écrans
+let vue = null, persistFn = () => {};
+export function init({ persist }) {
+  persistFn = persist;
+  tap($('bTel'), () => { if (!C.busy && C.G) { sfx.menu(); ouvrir(); } });
+  document.addEventListener('majhud', majBadge);
+}
+export function majBadge() { const n = nonLus(C.G), b = $('telBadge'); if (!b) return; b.textContent = n > 9 ? '9+' : n; b.classList.toggle('on', n > 0); }
+
+function initiales(nom) { return nom.replace(/\(.*\)/, '').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
+function avatar(f, club) {
+  const c = f.type === 'groupe' ? club.c1 : f.id === 'momo' ? '#3a3a3a' : f.id === 'president' ? '#6a5a48' : '#4a6a8a';
+  return `<span class="tav" style="background:${c}">${f.type === 'groupe' ? '⚽' : esc(initiales(f.nom))}</span>`;
+}
+export function ouvrir() { vue = null; liste(); }
+
+function liste() {
+  const G = C.G, club = S.monClub(G);
+  etat(G); fil(G, 'groupe', `Groupe ${club.nom}`, 'groupe'); fil(G, 'momo', 'Momo (adjoint)', 'staff');
+  const fils = Object.values(G.tel.fils).sort((a, b) => b.maj - a.maj);
+  const p = openPanel(`<div class="tel"><div class="thead"><b>Messages</b><small>${JOURS[G.jour]} · semaine ${G.semaine + 1}</small></div>
+    <div class="tlist">${fils.map(f => { const m = f.msgs[f.msgs.length - 1];
+      return `<button class="tfil" data-f="${esc(f.id)}">${avatar(f, club)}<span class="tn"><b>${esc(f.nom)}</b><small>${m ? (m.de === 'moi' ? 'Toi : ' : f.type === 'groupe' ? esc(m.de) + ' : ' : '') + m.t.replace(/<[^>]+>/g, '') : '<i>Pas encore de message</i>'}</small></span>${f.nonLu ? `<span class="tnl">${f.nonLu}</span>` : ''}</button>`; }).join('')}</div>
+    <button class="btn small tnew" id="tNew">✎ Écrire à un joueur</button></div>`, { keep: vue === 'liste' });
+  vue = 'liste';
+  p.querySelectorAll('[data-f]').forEach(el => tap(el, () => { sfx.menu(); conversation(el.dataset.f); }));
+  tap(p.querySelector('#tNew'), () => { sfx.menu(); contacts(); });
+}
+
+function contacts() {
+  const G = C.G, club = S.monClub(G);
+  const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button><b>Écrire à…</b></div><div class="tlist">${club.joueurs.map(j => `<button class="tfil" data-j="${esc(j.id)}"><span class="tav" style="background:#4a6a8a">${esc(initiales(nomJ(j)))}</span><span class="tn"><b>${esc(nomJ(j))}</b><small>${j.poste} · niveau ${j.niveau}${j.parle === G.semaine ? ' · déjà parlé cette semaine' : ''}</small></span></button>`).join('')}</div></div>`);
+  vue = 'contacts';
+  tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
+  p.querySelectorAll('[data-j]').forEach(el => tap(el, () => { sfx.menu(); const j = club.joueurs.find(x => x.id === el.dataset.j); conversation(filJoueur(G, j).id); }));
+}
+
+function conversation(id) {
+  const G = C.G, club = S.monClub(G), f = G.tel.fils[id];
+  if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
+  const reps = reponses(G, f);
+  const bulles = f.msgs.map((m, i) => {
+    const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
+    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.t}</div>`;
+  }).join('') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
+  const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b></div>
+    <div class="tmsgs" id="tMsgs">${bulles}</div>
+    <div class="treps">${reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
+  vue = id;
+  const box = p.querySelector('#tMsgs'); box.scrollTop = box.scrollHeight;
+  tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
+  p.querySelectorAll('[data-r]').forEach(el => tap(el, () => {
+    const r = reps[+el.dataset.r]; sfx.menu();
+    poster(G, f, 'moi', esc(r.t));
+    f.rep = null;
+    const rep = r.effet();
+    if (rep === 'groupe') {
+      const qui = club.joueurs.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+      qui.forEach((j, i) => poster(G, f, j.prenom, ['🔥🔥', 'On est là coach 💪', 'Allez les gars !!', '👏👏', 'Présent !'][(i + G.semaine) % 5], { lu: true }));
+    } else if (rep) poster(G, f, 'eux', rep, { lu: true });
+    persistFn(true); document.dispatchEvent(new Event('majhud'));
+    conversation(id);
+  }));
+}

@@ -5,6 +5,9 @@ import { $, wait } from '../ctx.js';
 import { foot, sfx } from '../audio.js';
 
 const DUREE = 30;
+// Difficulté progressive : les chasubles démarrent au ralenti et atteignent leur pleine vitesse vers 22 s.
+export const RAMPE = { debut: 0.45, plein: 22 };
+const rampe = ecoule => RAMPE.debut + (1 - RAMPE.debut) * Math.min(1, ecoule / RAMPE.plein);
 const cv = $('jcv'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 function taille() { const r = $('jeu').getBoundingClientRect(); W = r.width; H = r.height; DPR = window.devicePixelRatio || 1; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
@@ -60,47 +63,54 @@ async function toro(club, { rapide = false } = {}) {
   const R = Math.min(W, H * 0.8) * 0.4, cx = W / 2, cy = H / 2, r = Math.max(14, R * 0.12);
   const N = 6, atk = [], def = [];
   for (let i = 0; i < N; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / N; atk.push({ a, x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R }); }
-  const vD = R * (rapide ? 1.18 : 1.05), vB = R * (rapide ? 3.3 : 2.5), CONTROLE = rapide ? 0.2 : 0.3;
-  const reset = () => { def.length = 0; def.push({ x: cx, y: cy - R * 0.15 }, { x: cx - R * 0.15, y: cy + R * 0.15 }, { x: cx + R * 0.15, y: cy + R * 0.15 }); controle = 0.6; };
-  let controle = 0, tenant = 0, vol = null, score = 0, temps = DUREE, cibleD2 = 1, chg = 0, flashP = 0, combo = 0;
-  reset();
-  window.__toro = () => ({ atk, def, tenant, vol, controle, r });
+  const vD0 = R * (rapide ? 1.1 : 1.0), vB = R * (rapide ? 3.3 : 2.6);
+  // après une perte de balle, les chasubles se replacent au centre et attendent un peu (pause)
+  const reset = p => { def.length = 0; def.push({ x: cx, y: cy - R * 0.15 }, { x: cx - R * 0.15, y: cy + R * 0.15 }, { x: cx + R * 0.15, y: cy + R * 0.15 }); controle = 0; pause = p; attente = null; };
+  let controle = 0, pause = 0, attente = null, tenant = 0, vol = null, score = 0, temps = DUREE, cibleD2 = 1, chg = 0, flashP = 0, combo = 0;
+  let vD = vD0 * RAMPE.debut, CONTROLE = 0.1;
+  reset(1.5);
+  window.__toro = () => ({ atk, def, tenant, vol, controle, pause, r });
   $('jbas').textContent = rapide ? 'Version rapide : les passes vont vite, les chasubles aussi.' : 'Touche un coéquipier pour lui passer le ballon. Évite les lignes fermées (en rouge).';
   const bloquee = j => def.some(d => distSeg(d, atk[tenant], atk[j]) < r * 1.5);
+  const passer = best => { vol = { de: tenant, vers: best, t: 0, d: d2(atk[tenant], atk[best]) }; foot.passe(); };
   const onTap = e => {
-    if (vol || controle > 0) return;
+    if (vol) return;
     const b = cv.getBoundingClientRect(), p = { x: e.clientX - b.left, y: e.clientY - b.top };
-    let best = -1, bd = r * 2.6;
+    let best = -1, bd = r * 3;
     atk.forEach((a, i) => { const d = d2(a, p); if (i !== tenant && d < bd) { bd = d; best = i; } });
     if (best < 0) return;
-    vol = { de: tenant, vers: best, t: 0, d: d2(atk[tenant], atk[best]) }; foot.passe();
+    // touché pendant le contrôle : la passe part dès que le ballon est contrôlé
+    if (controle > 0) attente = best; else passer(best);
   };
   cv.addEventListener('pointerdown', onTap);
   let last = performance.now();
   await new Promise(res => {
     const step = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; temps -= dt;
+      const k = rampe(DUREE - temps); vD = vD0 * k; CONTROLE = 0.1 + 0.2 * (k - RAMPE.debut) / (1 - RAMPE.debut);
       // les joueurs bougent un peu sur le cercle
       atk.forEach((a, i) => { const aa = a.a + Math.sin(now / 900 + i) * 0.07; a.x = cx + Math.cos(aa) * R; a.y = cy + Math.sin(aa) * R; });
       const porteur = vol ? null : atk[tenant];
       // chasuble 1 : presse le porteur (ou la cible de la passe) ; chasuble 2 : coupe une ligne
       controle = Math.max(0, controle - dt);
+      if (!vol && controle <= 0 && attente != null) { const j = attente; attente = null; if (j !== tenant) passer(j); }
+      pause = Math.max(0, pause - dt); const vDp = pause > 0 ? 0 : vD;
       // chasuble 1 presse le porteur (ou court vers le receveur) ; 2 et 3 ferment les passes courtes de chaque côté
       const tgt1 = vol ? atk[vol.vers] : atk[tenant];
-      vers(def[0], tgt1, vD * (vol ? 0.8 : 1), dt);
+      vers(def[0], tgt1, vDp * (vol ? 0.8 : 1), dt);
       const a = vol ? atk[vol.vers] : atk[tenant];
       const iT = vol ? vol.vers : tenant;
       chg -= dt; if (chg <= 0) { chg = 0.9; cibleD2 = Math.random() < 0.5 ? 2 : 1; }
-      [[1, (iT + 1) % N], [2, (iT + N - 1) % N]].forEach(([k, j], n) => { const b = atk[n === 0 && cibleD2 === 2 ? (iT + 2) % N : j]; vers(def[k], { x: a.x + (b.x - a.x) * 0.42, y: a.y + (b.y - a.y) * 0.42 }, vD * 0.85, dt); });
+      [[1, (iT + 1) % N], [2, (iT + N - 1) % N]].forEach(([k, j], n) => { const b = atk[n === 0 && cibleD2 === 2 ? (iT + 2) % N : j]; vers(def[k], { x: a.x + (b.x - a.x) * 0.42, y: a.y + (b.y - a.y) * 0.42 }, vDp * 0.85, dt); });
       let perdu = false;
       if (vol) {
         vol.t += vB * dt / vol.d;
         const A = atk[vol.de], B = atk[vol.vers], pos = { x: A.x + (B.x - A.x) * Math.min(1, vol.t), y: A.y + (B.y - A.y) * Math.min(1, vol.t) };
         vol.pos = pos;
-        if (def.some(d => d2(d, pos) < r * 1.35)) perdu = true;
+        if (def.some(d => d2(d, pos) < r * (1.05 + 0.3 * k))) perdu = true;
         else if (vol.t >= 1) { tenant = vol.vers; vol = null; score++; combo++; controle = CONTROLE; }
-      } else if (def.some(d => d2(d, porteur) < r * 1.3)) perdu = true;
-      if (perdu) { foot.rate(); vol = null; tenant = Math.floor(Math.random() * N); reset(); flashP = 0.4; combo = 0; }
+      } else if (pause <= 0 && def.some(d => d2(d, porteur) < r * 1.3)) perdu = true;
+      if (perdu) { foot.rate(); vol = null; tenant = Math.floor(Math.random() * N); reset(1.0); flashP = 0.4; combo = 0; }
       // rendu
       pelouse();
       if (!vol) atk.forEach((at, i) => { if (i === tenant) return; ctx.strokeStyle = bloquee(i) ? 'rgba(230,90,70,.55)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(atk[tenant].x, atk[tenant].y); ctx.lineTo(at.x, at.y); ctx.stroke(); });
@@ -110,7 +120,8 @@ async function toro(club, { rapide = false } = {}) {
       const bp = vol ? vol.pos : { x: atk[tenant].x, y: atk[tenant].y + r * 0.9 };
       ballon(bp, r * 0.45);
       if (flashP > 0) { flashP -= dt; ctx.fillStyle = `rgba(200,60,40,${flashP})`; ctx.fillRect(0, 0, W, H); }
-      if (combo >= 5) { ctx.fillStyle = '#d8b040'; ctx.font = '18px Georgia,serif'; ctx.textAlign = 'center'; ctx.fillText(`Série de ${combo} !`, cx, cy + 6); }
+      if (pause > 0) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = '17px Georgia,serif'; ctx.textAlign = 'center'; ctx.fillText(score === 0 && temps > DUREE - 2 ? 'À toi de jouer !' : 'On rejoue !', cx, cy + 6); }
+      else if (combo >= 5) { ctx.fillStyle = '#d8b040'; ctx.font = '18px Georgia,serif'; ctx.textAlign = 'center'; ctx.fillText(`Série de ${combo} !`, cx, cy + 6); }
       hud(score, Math.max(0, temps), 'Passes');
       if (temps <= 0) { cv.removeEventListener('pointerdown', onTap); res(); return; }
       requestAnimationFrame(step);
@@ -125,15 +136,15 @@ async function chasse(club, { bas = false } = {}) {
   const r = Math.max(14, Math.min(W, H) * 0.045), cx = W / 2, cy = H / 2;
   const opp = [], moi = [];
   const reset = () => {
-    const ex = W * 0.34, ey = H * 0.2;
+    const ex = W * 0.3, ey = H * 0.17;
     opp.length = 0; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b], i) => opp.push({ bx: cx + a * ex, by: cy + b * ey * (bas ? 0.8 : 1) - (bas ? H * 0.08 : 0), x: 0, y: 0, i }));
     opp.forEach(o => { o.x = o.bx; o.y = o.by; });
-    moi.length = 0; [[-0.25, 0.42], [0.25, 0.42], [0, 0.3]].forEach(([a, b]) => moi.push({ x: cx + a * W, y: cy + b * H * (bas ? 0.75 : 1), cible: null }));
+    moi.length = 0; [[-0.25, 0.33], [0.25, 0.33], [0, 0.22]].forEach(([a, b]) => moi.push({ x: cx + a * W, y: cy + b * H * (bas ? 0.75 : 1), cible: null }));
   };
   reset();
-  let tenant = 0, vol = null, attente = 1.2, score = 0, temps = DUREE, flashV = 0;
+  let tenant = 0, vol = null, attente = 2.0, score = 0, temps = DUREE, flashV = 0, k = RAMPE.debut;
   window.__chasse = () => ({ opp, moi, tenant, vol, r });
-  const vP = Math.min(W, H) * (bas ? 0.5 : 0.48), vB = Math.min(W, H) * 1.25;
+  const vP = Math.min(W, H) * (bas ? 0.72 : 0.7), vB0 = Math.min(W, H) * 1.25;
   $('jbas').textContent = bas ? 'Bloc bas : coupe les lignes de passe vers l\'avant, puis jaillis sur le porteur.' : 'Touche le terrain : le presseur le plus proche y court. Coupe les lignes et touche le porteur.';
   const onTap = e => {
     const b = cv.getBoundingClientRect(), p = { x: e.clientX - b.left, y: e.clientY - b.top };
@@ -145,27 +156,28 @@ async function chasse(club, { bas = false } = {}) {
   await new Promise(res => {
     const step = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; temps -= dt;
+      k = rampe(DUREE - temps); const vB = vB0 * (0.5 + 0.5 * k);
       opp.forEach((o, i) => { if (!(o === opp[tenant] && !vol)) { o.x = o.bx + Math.sin(now / 700 + i * 2) * r * 1.2; o.y = o.by + Math.cos(now / 800 + i) * r; } });
       for (const m of moi) if (m.cible) { vers(m, m.cible, vP, dt); if (d2(m, m.cible) < 2) m.cible = null; }
       let recup = false;
       if (vol) {
         vol.t += vB * dt / vol.d;
         const A = opp[vol.de], B = opp[vol.vers]; vol.pos = { x: A.x + (B.x - A.x) * Math.min(1, vol.t), y: A.y + (B.y - A.y) * Math.min(1, vol.t) };
-        if (moi.some(m => d2(m, vol.pos) < r * 1.3)) recup = true;
-        else if (vol.t >= 1) { tenant = vol.vers; vol = null; attente = 0.5 + Math.random() * 0.5; }
+        if (moi.some(m => d2(m, vol.pos) < r * 1.7)) recup = true;
+        else if (vol.t >= 1) { tenant = vol.vers; vol = null; attente = (0.5 + Math.random() * 0.5) / k; }
       } else {
         const P = opp[tenant];
-        if (moi.some(m => d2(m, P) < r * 1.3)) recup = true;
+        if (moi.some(m => d2(m, P) < r * 1.5)) recup = true;
         attente -= dt;
-        if (moi.some(m => d2(m, P) < r * 3.2)) attente = Math.min(attente, 0.12); // pressé : il veut s'en débarrasser
+        if (moi.some(m => d2(m, P) < r * 3.2)) attente = Math.min(attente, 0.25 / k); // pressé : il veut s'en débarrasser (plus lentement en début de séance)
         if (attente <= 0) {
           // le porteur choisit la ligne la plus ouverte ; si tout est fermé, il hésite
           const opts = opp.map((o, i) => ({ i, libre: i === tenant ? -1 : Math.min(...moi.map(m => distSeg(m, P, o))) })).filter(o => o.i !== tenant).sort((a, b) => b.libre - a.libre);
           if (opts[0].libre > r * 1.5 || Math.random() < 0.15) { vol = { de: tenant, vers: opts[0].i, t: 0, d: d2(P, opp[opts[0].i]), pos: { x: P.x, y: P.y } }; foot.passe(); }
-          else attente = 0.35;
+          else attente = 0.35 / k;
         }
       }
-      if (recup) { score++; foot.but(); flashV = 0.4; vol = null; tenant = Math.floor(Math.random() * 4); attente = 1.3; reset(); }
+      if (recup) { score++; foot.but(); flashV = 0.4; vol = null; tenant = Math.floor(Math.random() * 4); attente = 1.3 / k; reset(); }
       pelouse();
       if (!vol) opp.forEach((o, i) => { if (i === tenant) return; const f = Math.min(...moi.map(m => distSeg(m, opp[tenant], o))) < r * 1.4; ctx.strokeStyle = f ? 'rgba(120,230,120,.5)' : 'rgba(255,255,255,.28)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(opp[tenant].x, opp[tenant].y); ctx.lineTo(o.x, o.y); ctx.stroke(); });
       opp.forEach(o => bonhomme(o, '#f08a2a', '#3a1a0a', r));
@@ -178,7 +190,7 @@ async function chasse(club, { bas = false } = {}) {
     };
     requestAnimationFrame(step);
   });
-  return fin(score, 'Ballons récupérés', bas ? [3, 6, 9] : [2, 5, 8]);
+  return fin(score, 'Ballons récupérés', bas ? [2, 5, 8] : [2, 4, 7]);
 }
 
 // lance le mini-jeu correspondant au thème ; renvoie 0..3 étoiles

@@ -17,7 +17,7 @@ export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random()
       formation: club.formation, style: club.style, curseurs: { ...STYLES[club.style].ideal },
       onze: onzeAuto(club.joueurs, club.formation), seances: 0, seanceJour: false, bureauJour: false, faveur: -1,
     },
-    scout: {}, flags: {}, fini: false, histo: [],
+    scout: {}, flags: {}, fini: false, histo: [], tel: { fils: {}, groupe: -1 },
   };
 }
 export const monClub = G => G.S.clubs[G.me];
@@ -81,6 +81,12 @@ export function parler(G, j) {
   j.parle = G.semaine; if (j.moral < 3) j.moral++;
   return true;
 }
+// promettre une place de titulaire (par message) : le moral monte, mais s'il ne joue pas dimanche il chute de 2
+export function promettre(G, j) {
+  j.promesse = G.semaine; if (j.moral < 4) j.moral++;
+  j.parle = G.semaine;
+  return true;
+}
 
 // ------------------------------------------------------------------ match
 export function side(G, i, tactique = null) {
@@ -130,6 +136,7 @@ export function cloturerSemaine(G, M, k, notes, rng) {
       if (!titulaire) j.forme = Math.max(5, j.forme - 8);
       j.moral = Math.max(0, Math.min(4, j.moral + (diff > 0 ? 1 : diff < 0 ? -1 : 0)));
     } else {
+      if (j.promesse === G.semaine) j.moral = Math.max(0, j.moral - 2); // promesse non tenue
       j.sansJouer++;
       if (j.sansJouer % 2 === 0) j.moral = Math.max(0, j.moral - 1);
       j.forme = Math.min(100, j.forme + RECUP_JOUR);

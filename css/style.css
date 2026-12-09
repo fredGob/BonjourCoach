@@ -162,3 +162,32 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 @keyframes popin{from{transform:scale(.94);opacity:0}}
 @keyframes blink{50%{opacity:.25}}
 @keyframes fade{0%{opacity:0}40%{opacity:1}100%{opacity:0}}
+
+/* téléphone (messagerie) */
+.tel-btn{position:relative}
+.tbadge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:var(--danger);color:#fff;font-size:12px;font-weight:700;display:none;place-items:center;padding:0 5px;border:2px solid #121814;font-family:sans-serif}
+.tbadge.on{display:grid;animation:popin .25s}
+.tel{display:flex;flex-direction:column;min-height:60vh;font-family:-apple-system,'Segoe UI',Roboto,sans-serif}
+.thead{display:flex;align-items:center;gap:10px;padding:2px 52px 10px 2px;border-bottom:1px solid #35423b}
+.thead b{font-size:18px;font-weight:600}
+.thead small{color:var(--ink2);font-size:12px;margin-left:auto}
+.tback{font-size:30px;line-height:1;width:32px;height:36px;color:var(--accent)}
+.tav{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff;border:2px solid rgba(255,255,255,.15)}
+.tlist{display:flex;flex-direction:column;overflow:auto;max-height:60vh}
+.tfil{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #2c3832;text-align:left}
+.tfil:active{background:#2f3c35}
+.tn{flex:1;min-width:0}
+.tn b{display:block;font-size:15px;font-weight:600}
+.tn small{display:block;color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnl{min-width:22px;height:22px;border-radius:11px;background:var(--ok);color:#10180f;font-size:12px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.tnew{margin-top:10px;align-self:center}
+.tmsgs{flex:1;overflow:auto;max-height:46vh;min-height:30vh;padding:10px 2px;display:flex;flex-direction:column;gap:6px;background:repeating-linear-gradient(135deg,#1f2a24 0 14px,#212d26 14px 28px);border-radius:8px;margin-top:8px}
+.bul{max-width:80%;padding:7px 11px;border-radius:14px;font-size:15px;line-height:1.35}
+.bul small{display:block;font-size:11px;color:var(--accent);font-weight:700;margin-bottom:1px}
+.bul.eux{align-self:flex-start;background:#34413a;border-bottom-left-radius:4px;margin-left:4px}
+.bul.moi{align-self:flex-end;background:#2f6a4a;border-bottom-right-radius:4px;margin-right:4px}
+.tday{align-self:center;font-size:11px;color:var(--ink2);background:rgba(0,0,0,.25);border-radius:8px;padding:2px 8px;margin:4px 0}
+.treps{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.trep{background:#24382e;border:1px solid #3f6a52;border-radius:18px;padding:8px 14px;font-size:14px;text-align:left}
+.trep small{display:block;color:var(--ink2);font-size:11px;margin-top:2px}
+.trep:active{background:#2f6a4a}

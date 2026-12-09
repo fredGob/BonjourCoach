@@ -18,6 +18,12 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 - Match en vue de dessus accéléré (×1, ×2, ×4) : causerie, mi-temps (style adverse révélé, causerie, style, curseurs, changements), moment clé à la 65e, notes de 3 à 10 et homme du match.
 - 3 emplacements de sauvegarde (IndexedDB).
 
+## Version 0.2 (retours de test)
+
+- La personne qui parle est mise en lumière dans le complexe : la caméra glisse vers elle, le reste s'assombrit, une flèche dorée la désigne.
+- Mini-jeux plus doux : les adversaires démarrent au ralenti et atteignent leur pleine vitesse vers 22 s (réglage `RAMPE` dans `js/ui/training.js`). Toro : pause d'1,5 s au départ et d'1 s après une perte, une passe touchée pendant le contrôle part dès que le ballon est contrôlé. Chasse au ballon : presseurs plus rapides et plus proches, paliers 2/4/7 (Bloc bas 2/5/8).
+- Téléphone (bouton en haut) : messagerie avec les joueurs, Momo, le président et le groupe de l'équipe. Les messages arrivent chaque matin selon l'état des joueurs (fatigue, inquiétude, retard, rumeur sur l'adversaire). Répondre ou écrire compte comme « parler » (une fois par semaine par joueur). Promettre une place de titulaire remonte le moral, mais coûte 2 crans s'il ne joue pas dimanche. Un message au groupe par semaine (jeu d'équipe +1 ou moral des joueurs en baisse).
+
 ## Organisation du code
 
 | Dossier | Contenu |

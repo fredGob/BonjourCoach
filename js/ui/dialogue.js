@@ -3,6 +3,8 @@ import { $, tap } from '../ctx.js';
 import { sfx } from '../audio.js';
 
 let dlgNext = null;
+// parleur(nom) : le complexe met en lumière la personne qui parle (null = plus personne)
+export const dlgHooks = { parleur: null };
 export function dialogOpen() { return !!dlgNext; }
 export function advance() { if (dlgNext) { const r = dlgNext; dlgNext = null; r(); sfx.menu(); return true; } return false; }
 // lines : texte ou liste ; chaque élément peut être [qui, texte]
@@ -13,9 +15,12 @@ export function say(lines, who = '', narre = false) {
     for (const l of lines) {
       const [w, t] = Array.isArray(l) ? l : [who, l];
       $('dlgWho').textContent = w || ''; $('dlgTxt').innerHTML = t;
+      try { dlgHooks.parleur?.(w || null); } catch (e) { console.error(e); }
       await new Promise(r => { setTimeout(() => { dlgNext = r; }, 120); });
     }
-    d.classList.remove('on'); dlgNext = null; res();
+    d.classList.remove('on'); dlgNext = null;
+    try { dlgHooks.parleur?.(null); } catch (e) { console.error(e); }
+    res();
   });
 }
 export const narrate = lines => say(lines, '', true);

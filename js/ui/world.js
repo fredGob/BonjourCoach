@@ -51,6 +51,9 @@ let T = 40, VW = 0, VH = 0, DPR = 1, tiles = null;
 export const P = { x: 0, y: 0, fx: 0, fy: 0, dir: 'up', moving: false, t: 0, from: null };
 let path = [], faceTo = null, held = null, tapMark = null, CAM = { x: 0, y: 0 }, zoneCour = '';
 export const hooks = { interagir: null, pnj: () => [] };
+// personne qui parle : la caméra glisse vers elle, un projecteur et une flèche la désignent
+let focus = null, glisse = false, lastR = 0;
+export function setFocus(n) { if (n !== focus) { focus = n; glisse = true; } }
 
 export function placer(x, y, dir) { P.x = P.fx = x; P.y = P.fy = y; P.dir = dir || P.dir; P.moving = false; path = []; faceTo = null; held = null; }
 function tileAt(x, y) { return x < 0 || y < 0 || x >= Wd || y >= H ? null : CARTE[y][x]; }
@@ -139,8 +142,14 @@ function render(now) {
   if (!tiles) buildTiles();
   const hud = document.querySelector('.hud'), wr = $('world').getBoundingClientRect();
   const padT = hud ? Math.max(0, hud.getBoundingClientRect().bottom - wr.top + 8) : 70;
-  CAM.x = Wd * T < VW ? (Wd * T - VW) / 2 : Math.max(0, Math.min(Wd * T - VW, P.fx * T + T / 2 - VW / 2));
-  CAM.y = H * T < VH ? (H * T - VH) / 2 : Math.max(-padT, Math.min(H * T - VH, P.fy * T + T / 2 - VH / 2));
+  const dt = Math.min(0.1, (now - (lastR || now)) / 1000); lastR = now;
+  const cible = focus || { x: P.fx, y: P.fy };
+  const tx = Wd * T < VW ? (Wd * T - VW) / 2 : Math.max(0, Math.min(Wd * T - VW, cible.x * T + T / 2 - VW / 2));
+  const ty = H * T < VH ? (H * T - VH) / 2 : Math.max(-padT, Math.min(H * T - VH, cible.y * T + T / 2 - VH / 2));
+  if (glisse) {
+    const k = 1 - Math.exp(-dt * 5); CAM.x += (tx - CAM.x) * k; CAM.y += (ty - CAM.y) * k;
+    if (!focus && Math.abs(tx - CAM.x) + Math.abs(ty - CAM.y) < 2) glisse = false;
+  } else { CAM.x = tx; CAM.y = ty; }
   ctx.fillStyle = '#1a2a1e'; ctx.fillRect(0, 0, VW, VH);
   ctx.drawImage(tiles, 0, 0, tiles.width, tiles.height, Math.round(-CAM.x), Math.round(-CAM.y), Wd * T, H * T);
   if (tapMark && now - tapMark.t < 800) { const a = 1 - (now - tapMark.t) / 800; ctx.strokeStyle = `rgba(216,176,64,${a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(tapMark.x * T - CAM.x + T / 2, tapMark.y * T - CAM.y + T / 2, T * (0.25 + 0.2 * (1 - a)), 0, 7); ctx.stroke(); }
@@ -150,10 +159,24 @@ function render(now) {
   const gens = hooks.pnj().map(n => ({ x: n.x, y: n.y, dir: n.dirNow || n.dir, look: n.look, step: 0, bulle: n.bulle }));
   gens.push({ x: P.fx, y: P.fy, dir: P.dir, look: COACH, step: P.moving ? (Math.floor(P.t * 2) % 2 ? 1 : 2) : 0, moi: true });
   gens.sort((a, b) => a.y - b.y);
+  if (focus) {
+    // projecteur : le reste du complexe s'assombrit
+    const fx = focus.x * T - CAM.x + T / 2, fy = focus.y * T - CAM.y + T * 0.4;
+    ctx.save(); ctx.fillStyle = 'rgba(8,12,10,.5)'; ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.moveTo(fx + T * 1.15, fy); ctx.arc(fx, fy, T * 1.15, 0, Math.PI * 2, true); ctx.fill('evenodd'); ctx.restore();
+    const pul = 0.5 + 0.5 * Math.sin(now / 220);
+    ctx.strokeStyle = `rgba(216,176,64,${0.55 + 0.4 * pul})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(fx, focus.y * T - CAM.y + T * 0.92, T * (0.42 + 0.06 * pul), T * 0.16, 0, 0, 7); ctx.stroke();
+  }
   for (const p of gens) {
     const sx = p.x * T - CAM.x + T / 2, sy = p.y * T - CAM.y + T * 0.55;
     if (sx < -T || sy < -T || sx > VW + T || sy > VH + T) continue;
     drawPerson(ctx, sx, sy, T * 1.05, p.dir, p.step, p.look);
+    if (focus && p.x === focus.x && p.y === focus.y && !p.moi) {
+      const ay = sy - T * 1.05 - Math.abs(Math.sin(now / 260)) * T * 0.18;
+      ctx.fillStyle = '#d8b040'; ctx.strokeStyle = '#18161c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx - T * 0.2, ay - T * 0.22); ctx.lineTo(sx + T * 0.2, ay - T * 0.22); ctx.lineTo(sx, ay + T * 0.06); ctx.closePath(); ctx.fill(); ctx.stroke();
+      continue;
+    }
     if (p.bulle) { const yy = sy - T * 0.85 + Math.sin(now / 300) * 2; ctx.fillStyle = '#f0e8d8'; ctx.strokeStyle = '#18161c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx + T * 0.3, yy, T * 0.17, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#c8584a'; ctx.font = `bold ${T * 0.26}px serif`; ctx.textAlign = 'center'; ctx.fillText(p.bulle, sx + T * 0.3, yy + T * 0.09); }
   }
   const tk = talkable(); $('bA').classList.toggle('call', !!tk && !C.busy && !P.moving);

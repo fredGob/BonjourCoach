@@ -1,8 +1,8 @@
 // Sauvegarde : IndexedDB, 3 emplacements, versions et migrations (même principe que Brumes).
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const DB = 'bonjour-coach', STORE = 'parties', LS = 'bonjour-coach-partie-';
 const MIGRATIONS = {
-  // 2: g => { g.nouveauChamp = g.nouveauChamp ?? 0; return g; },
+  2: g => { g.tel = g.tel ?? { fils: {}, groupe: -1 }; return g; }, // téléphone (v0.2)
 };
 export function migrate(g) {
   let v = g.v || 1;

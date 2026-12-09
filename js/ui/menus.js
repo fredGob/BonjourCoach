@@ -20,6 +20,7 @@ export function majHud() {
   $('hinfo').innerHTML = G.fini ? '<b>Saison terminée</b>'
     : `<div><b>${JOURS[G.jour]}</b> · Semaine ${G.semaine + 1}/22</div><div><small>Dimanche : ${pm.dom ? '' : '@ '}${esc(pm.club.nom)}</small></div>`
     + `<div><small>Séances ${G.moi.seances}/${NB_SEANCES}${G.moi.seanceJour ? ' · faite' : ''}${G.moi.bureauJour ? ' · bureau ✓' : ''}</small></div>`;
+  document.dispatchEvent(new Event('majhud'));
 }
 
 // ------------------------------------------------------------------ choix du club (le « starter »)

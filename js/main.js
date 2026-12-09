@@ -3,17 +3,18 @@ import { C, $, tap, toast, esc, wait } from './ctx.js';
 import { makeRng } from './engine/rng.js';
 import { listSlots, deleteSlot, saveSlot, askPersistence } from './save.js';
 import { unlockAudio, sfx } from './audio.js';
-import { say, narrate, choice, confirmBox, openPanel, closePanel, closeAll, bind } from './ui/dialogue.js';
+import { say, narrate, choice, confirmBox, openPanel, closePanel, closeAll, bind, dlgHooks } from './ui/dialogue.js';
 import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
 import { jouerMiniJeu } from './ui/training.js';
+import * as Tel from './ui/telephone.js';
 import { jourDeMatch } from './ui/match-ui.js';
 import { ecusson, lookJoueur } from './ui/art.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -49,6 +50,17 @@ function pnj() {
   }
   return pnjCache;
 }
+
+// la personne qui parle est mise en lumière dans le complexe (si elle y est)
+function parleur(nom) {
+  const G = C.G; if (!G || !nom) return null;
+  const sc = SCENARIOS[G.clubId], club = S.monClub(G);
+  return pnj().find(n => n.id === 'adjoint' ? nom === ADJOINT.nom
+    : n.id === 'intendante' ? nom === INTENDANTE.nom
+    : n.id === 'president' ? nom === sc.president.nom || nom === sc.president.nom.split(' ')[0]
+    : (() => { const j = club.joueurs.find(x => x.id === n.jid); return j && nom === `${j.prenom} ${j.nom}`; })()) || null;
+}
+dlgHooks.parleur = nom => W.setFocus(parleur(nom));
 
 let saveTm = null;
 function persist(now = false) { if (!C.G) return; clearTimeout(saveTm); if (now) return saveSlot(C.G); saveTm = setTimeout(() => saveSlot(C.G), 300); }
@@ -173,8 +185,9 @@ async function finJournee(sansConfirmer = false, jusquauMatch = false) {
   $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
   await wait(300);
   if (G.jour >= 6) return dimanche();
-  W.placer(W.DEPART.x, W.DEPART.y, 'up'); M.majHud();
+  W.placer(W.DEPART.x, W.DEPART.y, 'up'); const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
   await narrate(`${JOURS[G.jour]}. Tu arrives au complexe.${S.peutSeance(G) ? '' : ' Plus de séance possible cette semaine.'}`);
+  Tel.notifier(nb);
 }
 
 async function dimanche() {
@@ -188,7 +201,9 @@ async function dimanche() {
   await new Promise(res => { const t = setInterval(() => { if (!$('ov').classList.contains('on')) { clearInterval(t); res(); } }, 200); });
   const v = S.verdict(G);
   if (v.fin) return finSaison(v);
+  const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
   await narrate([`${d > 0 ? 'Victoire' : d < 0 ? 'Défaite' : 'Match nul'} ${m.score[k]}-${m.score[1 - k]}. Vous êtes ${r === 1 ? 'premiers' : r + 'es'} au classement${r < rangAvant ? ' (en progrès)' : r > rangAvant ? ' (en recul)' : ''}.`, `Lundi, semaine ${G.semaine + 1}. Nouvelle semaine au complexe.`]);
+  Tel.notifier(nb);
 }
 
 async function finSaison(v) {
@@ -208,6 +223,7 @@ async function finSaison(v) {
 // ------------------------------------------------------------------ boutons du HUD
 tap($('bEffectif'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranEffectif(); } });
 tap($('bTactique'), async () => { if (!C.busy && C.G) { sfx.menu(); await M.ecranTactique(); persist(); } });
+Tel.init({ persist });
 tap($('bClassement'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranClassement(); } });
 document.addEventListener('pointerdown', () => unlockAudio(), { capture: true, once: true });
 
@@ -258,8 +274,10 @@ async function startGame(g, fresh = false) {
         'Je t\'explique : le match, c\'est le dimanche. Avant, tu as six jours au complexe.',
         'Sur le terrain, tu me trouves pour les séances : trois par semaine, pas plus.',
         'Dans ton bureau : le tableau tactique, et l\'écran pour visionner l\'adversaire. Pense à le faire, chaque style a ses faiblesses.',
-        'Au vestiaire, parle aux gars. Et pour finir la journée, passe par ton bureau ou le portail du parking.',
+        'Au vestiaire, parle aux gars. Et si tu n\'es pas au complexe, ils t\'écrivent : regarde ton téléphone, en haut de l\'écran.',
+        'Pour finir la journée, passe par ton bureau ou le portail du parking.',
       ], ADJOINT.nom);
+      const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb);
     } finally { C.busy = false; }
   }
 }
