@@ -1,2 +1,4 @@
 node_modules/
 dist/
+relais/config.php
+relais/vendor/

@@ -93,3 +93,10 @@ par `node tools/importe-moteur.mjs ../chemin/foot-match-engine` (ne pas modifier
 `js/ui/fiche.js` : identité (poste, âge, métier, caractère), statut pour dimanche, promesse en cours, niveau et progression,
 forme, moral, statistiques de la saison, dernières notes, 21 qualités sur 20 (les mêmes que celles du moteur de match).
 S'ouvre depuis la tactique (sélectionner un joueur, puis « Fiche »), l'effectif (toucher un joueur) et le téléphone (bouton « Fiche »).
+
+## v0.7.3 : bouton B (retour), relais IA prêt à brancher
+
+- Bouton **B** à côté de A : il ferme la fenêtre du dessus (fiche, effectif, tactique, classement…) ou revient en arrière dans le téléphone.
+  Quand une fenêtre est ouverte, il reste visible en bas à droite. Au clavier, Échap fait la même chose (`js/ui/retour.js`).
+- Dialogues par IA hors de claude.ai : relais PHP `relais/ia.php` (clé gardée sur le serveur, garde-fous), réglé dans `js/config.js`.
+  Mode d'emploi pas à pas : `relais/LISEZMOI.md`.

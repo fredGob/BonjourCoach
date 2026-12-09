@@ -8,7 +8,8 @@
 //  3. rien : on garde les répliques écrites.
 // Un modèle local sur téléphone pourra devenir un 4e moteur quand ce sera fiable (voir README).
 
-export const IA_RELAIS = ''; // ex. 'https://mon-site.fr/bonjour-coach/ia.php' (vide = pas de relais)
+import { IA_RELAIS } from '../config.js';      // adresse du relais (voir js/config.js et relais/LISEZMOI.md)
+export { IA_RELAIS };
 const DELAI = 15000;
 const CLE_REGLAGE = 'bonjour-coach-ia';
 
@@ -38,7 +39,7 @@ async function trouverMoteur() {
     if (IA_RELAIS) {
       return (moteur = { nom: 'relais', json: async prompt => {
         const r = await fetch(IA_RELAIS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
-        if (!r.ok) throw new Error('relais ' + r.status);
+        if (!r.ok) throw new Error('relais ' + r.status + ' ' + ((await r.json().catch(() => ({}))).erreur || ''));
         return (await r.json()).resultat;
       } });
     }

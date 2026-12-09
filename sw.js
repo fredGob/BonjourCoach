@@ -1,10 +1,10 @@
 // Fonctionnement hors ligne. Réseau d'abord (toujours la dernière version en ligne), cache si hors ligne.
-const VERSION = 'bonjour-coach-0.7.2';
+const VERSION = 'bonjour-coach-0.7.3';
 const FICHIERS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/ctx.js', './js/data.js', './js/save.js', './js/audio.js',
   './js/engine/rng.js', './js/engine/tactique.js', './js/engine/match.js', './js/engine/physique.js', './js/engine/moteur/engine.js', './js/engine/saison.js', './js/engine/semaine.js',
-  './js/ui/art.js', './js/ui/dialogue.js', './js/ui/world.js', './js/ui/menus.js', './js/ui/training.js', './js/ui/match-ui.js', './js/ui/telephone.js', './js/ui/fiche.js', './js/ia/ia.js', './js/ia/parole.js', './js/ia/banque.js', './js/data/repliques.js',
+  './js/ui/art.js', './js/ui/dialogue.js', './js/ui/world.js', './js/ui/menus.js', './js/ui/training.js', './js/ui/match-ui.js', './js/ui/telephone.js', './js/ui/fiche.js', './js/ui/retour.js', './js/config.js', './js/ia/ia.js', './js/ia/parole.js', './js/ia/banque.js', './js/data/repliques.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
 ];
 self.addEventListener('install', e => {
