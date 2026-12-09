@@ -272,3 +272,7 @@ body.retour-flottant .bbtn{position:absolute;right:18px;bottom:calc(12px + env(s
 .mlog{flex:1 1 auto;height:auto;min-height:64px;overflow:hidden;font-size:calc(17px*var(--fs))}
 .mlog div{padding:2px 0}
 .mlog div.vieux{opacity:.5;font-size:.85em}
+/* réglages de l'IA */
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.champ{display:block;font-size:14px;margin:8px 2px;color:var(--ink2)}
+.champ input{display:block;width:100%;margin-top:3px;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#0f1612;color:var(--ink);font-size:16px}

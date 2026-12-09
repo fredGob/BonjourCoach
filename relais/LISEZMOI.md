@@ -1,36 +1,43 @@
 # Brancher une IA (LLM) sur les dialogues de Bonjour Coach
 
-Le jeu demande ses répliques dans cet ordre :
-1. **Sur claude.ai** (version jouable publiée) : le jeu interroge Claude directement. Il n'y a rien à régler.
-2. **Ailleurs** (Hostinger, GitHub Pages…) : le jeu interroge un **relais**, le fichier `relais/ia.php` posé sur ton serveur.
-   Le relais garde la clé d'API et appelle Claude.
-3. **Sans relais, sans réseau, ou en cas d'erreur** : le jeu utilise les répliques écrites (`js/data/repliques.js`).
+Le jeu fonctionne avec **n'importe quel modèle** : Claude, un fournisseur « compatible OpenAI » (OpenAI, Mistral, Groq,
+OpenRouter…) avec ta propre clé, ou un **modèle local** (Ollama, LM Studio). Sans IA, il utilise ses répliques écrites.
 
-On ne met jamais la clé d'API dans le jeu lui-même : n'importe quel visiteur pourrait la lire et l'utiliser à tes frais.
+## Solution 1 : réglage dans le jeu (pour toi, sur ton appareil)
 
-## Mise en place chez Hostinger (une seule fois)
+Écran titre → **Réglages de l'IA** → **Ma clé / local** :
+1. Touche un modèle prérempli (Ollama, LM Studio, OpenAI, Mistral, OpenRouter) ou tape l'adresse de l'API.
+2. Indique le nom du modèle et ta clé (vide pour un modèle local).
+3. **Tester** : le modèle doit renvoyer une phrase. Puis **Enregistrer**.
 
-1. **Clé d'API.** Crée un compte sur console.anthropic.com. Ajoute quelques euros de crédit (5 € suffisent pour des mois de tests),
-   puis crée une clé dans « API Keys ».
-2. **Configuration.** Dans `relais/`, copie `config.exemple.php` en `config.php`, puis remplis-le :
-   - `cle` : ta clé ;
-   - `modele` : laisse `claude-haiku-5-5` (rapide et peu cher) ;
-   - `origines` : l'adresse de ton jeu, par exemple `https://bonjourcoach.fr`.
-3. **Bibliothèque Claude.** Dans le dossier `relais/`, lance `composer install`. Ça crée le dossier `vendor/`.
-   Tu peux le faire en SSH chez Hostinger (offres Premium et Business), ou sur ton PC puis envoyer `vendor/` par FTP.
-4. **Envoi.** Dépose le dossier `relais/` avec le jeu (`config.php` et `vendor/` compris). Le fichier `.htaccess` empêche de lire autre chose que `ia.php`.
-5. **Branchement.** Dans `js/config.js`, mets `export const IA_RELAIS = './relais/ia.php';`.
-6. **Vérification.** Ouvre le jeu, parle à un joueur au vestiaire : une réplique marquée ✦ vient de l'IA.
-   En cas de souci, la console du navigateur affiche `IA : relais 500 …` avec la raison.
+La clé reste dans le navigateur de cet appareil et n'est envoyée qu'à l'adresse indiquée. C'est parfait pour jouer toi-même ;
+pour une version publique, utilise le relais (solution 2) afin que personne ne paie avec ta clé.
 
-## Garde-fous du relais
+### Modèle local avec Ollama (sur ton ordinateur)
+1. Installe Ollama (ollama.com), puis dans un terminal : `ollama pull llama3.2`.
+2. Autorise les pages web à l'appeler : variable d'environnement `OLLAMA_ORIGINS=*`, puis redémarre Ollama.
+3. Lance le jeu sur le même ordinateur, réglage « Ollama (local) », Tester.
+Depuis ton téléphone : remplace `localhost` par l'adresse de ton PC sur le Wi-Fi (ex. `http://192.168.1.20:11434/v1`)
+et lance Ollama avec `OLLAMA_HOST=0.0.0.0`. Le jeu doit alors être ouvert en http (pas en https), sinon le navigateur bloque l'appel.
 
-- Il n'accepte que les consignes écrites par le jeu (elles commencent toutes par le même cadre).
-- Il limite le nombre d'appels : `max_par_heure_par_ip` par joueur et par heure, `max_par_jour` au total. Au-delà, le jeu revient aux répliques écrites.
-- Coût indicatif avec Haiku : quelques centimes par saison jouée.
+### LM Studio
+Onglet Developer : charge un modèle, coche « Enable CORS », démarre le serveur (port 1234), recopie le nom du modèle.
 
-## Utiliser un autre modèle
+Remarque : la version publiée sur claude.ai ne peut appeler aucun autre service (sécurité de claude.ai) ; elle utilise Claude.
+Ces réglages servent pour le jeu hébergé ailleurs (Hostinger, GitHub Pages, ou ouvert depuis ton ordinateur).
 
-- **Autre modèle Claude** : change `modele` dans `config.php`.
-- **Autre fournisseur, ou modèle local plus tard** : seule l'étape 4 de `ia.php` (l'appel au modèle) est à remplacer.
-  Le relais doit toujours renvoyer `{ "resultat": { ...objet JSON demandé par la consigne... } }`.
+## Solution 2 : relais sur le serveur (version publique chez Hostinger)
+
+Le relais `relais/ia.php` garde la clé sur le serveur ; les joueurs ne la voient jamais.
+1. Dans `relais/`, copie `config.exemple.php` en `config.php` et remplis-le :
+   - `fournisseur` : `'anthropic'` (Claude) ou `'compatible'` (tout le reste) ;
+   - `url` : pour `'compatible'`, l'adresse de l'API (ex. `https://api.mistral.ai/v1`) ;
+   - `cle`, `modele`, et `origines` (l'adresse de ton jeu).
+2. Pour Claude seulement : lance `composer install` dans `relais/` (SSH Hostinger ou sur ton PC, puis envoie `vendor/`).
+   Pour `'compatible'`, rien à installer.
+3. Dépose `relais/` avec le jeu (`config.php` compris ; `.htaccess` ne laisse lire que `ia.php`).
+4. Dans `js/config.js` : `IA_RELAIS = './relais/ia.php'` (ou, pour chaque joueur, Réglages de l'IA → Relais du serveur).
+5. Parle à un joueur au vestiaire : une réplique marquée ✦ vient de l'IA. En cas de souci, la console du navigateur affiche `IA : …`.
+
+Garde-fous du relais : il n'accepte que les consignes du jeu, limite les appels par joueur et par heure (`max_par_heure_par_ip`)
+et par jour (`max_par_jour`). Au-delà, le jeu revient aux répliques écrites.

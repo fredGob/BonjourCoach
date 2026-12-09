@@ -13,12 +13,13 @@ import { jouerMiniJeu } from './ui/training.js';
 import * as Tel from './ui/telephone.js';
 import { jourDeMatch, matchRapide } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
+import { ecranReglagesIA } from './ui/reglages-ia.js';
 import { ecusson, lookJoueur } from './ui/art.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.13';
+export const VERSION = '0.13.1';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -263,8 +264,8 @@ async function showTitle() {
   box.appendChild(mr);
   const ia = document.createElement('button');
   ia.className = 'btn small'; ia.style.alignSelf = 'center';
-  const lib = () => { ia.textContent = `Dialogues écrits par une IA : ${IA.iaActive() ? 'oui' : 'non'}`; };
-  lib(); tap(ia, () => { IA.setIaActive(!IA.iaActive()); sfx.menu(); lib(); });
+  const lib = () => { const R = IA.reglages(); ia.textContent = `Réglages de l'IA : ${!IA.iaActive() ? 'aucune' : R.mode === 'compatible' ? (R.modele || 'ma clé') : R.mode === 'relais' ? 'relais' : 'automatique'}`; };
+  lib(); tap(ia, async () => { sfx.menu(); await ecranReglagesIA(); lib(); });
   box.appendChild(ia);
   $('title').classList.add('on');
 }

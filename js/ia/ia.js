@@ -8,7 +8,7 @@
 //  3. rien : on garde les répliques écrites.
 // Un modèle local sur téléphone pourra devenir un 4e moteur quand ce sera fiable (voir README).
 
-import { IA_RELAIS } from '../config.js';      // adresse du relais (voir js/config.js et relais/LISEZMOI.md)
+import { IA_RELAIS, IA_COMPATIBLE } from '../config.js';      // réglages par défaut (voir js/config.js et relais/LISEZMOI.md)
 export { IA_RELAIS };
 const DELAI = 15000;
 const CLE_REGLAGE = 'bonjour-coach-ia';
@@ -22,6 +22,39 @@ export const EFFETS = {
 };
 
 let moteur = null, essai = null, dernierEchec = 0;
+// Réglages choisis dans le jeu (écran titre → « Réglages de l'IA »), gardés sur l'appareil seulement.
+// mode : 'auto' (Claude sur claude.ai, sinon ce que dit js/config.js), 'compatible' (n'importe quelle API compatible OpenAI :
+// OpenAI, Mistral, Groq, OpenRouter… ou un modèle local avec Ollama ou LM Studio), 'relais' (relais PHP sur le serveur).
+const CLE_MOTEUR = 'bonjour-coach-ia-moteur';
+export function reglages() {
+  let r = {}; try { r = JSON.parse(localStorage.getItem(CLE_MOTEUR) || '{}'); } catch (e) { /* rien */ }
+  return { mode: 'auto', url: IA_COMPATIBLE.url, modele: IA_COMPATIBLE.modele, cle: '', relais: IA_RELAIS, ...r };
+}
+export function setReglages(r) { try { localStorage.setItem(CLE_MOTEUR, JSON.stringify(r)); } catch (e) { /* rien */ } moteur = null; essai = null; dernierEchec = 0; }
+// lit un objet JSON dans une réponse de modèle (certains l'entourent de ```json ou d'une phrase)
+export function extraireJson(texte) {
+  const t = String(texte || ''), a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('pas de JSON dans la réponse');
+  return JSON.parse(t.slice(a, b + 1));
+}
+// appel direct à une API compatible OpenAI (POST <url>/chat/completions)
+export function moteurCompatible({ url, modele, cle }) {
+  const base = url.replace(/\/+$/, '');
+  return { nom: 'compatible', delai: 45000, json: async prompt => {
+    const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cle ? { Authorization: 'Bearer ' + cle } : {}) },
+      body: JSON.stringify({ model: modele, temperature: 0.8, messages: [{ role: 'user', content: prompt + '\n\nRéponds uniquement par l\'objet JSON demandé, sans texte autour.' }] }) });
+    if (!r.ok) throw new Error('API ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 160));
+    const d = await r.json();
+    return extraireJson(d.choices?.[0]?.message?.content);
+  } };
+}
+function moteurRelais(adresse) {
+  return { nom: 'relais', json: async prompt => {
+    const r = await fetch(adresse, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+    if (!r.ok) throw new Error('relais ' + r.status + ' ' + ((await r.json().catch(() => ({}))).erreur || ''));
+    return (await r.json()).resultat;
+  } };
+}
 export function iaActive() { try { return localStorage.getItem(CLE_REGLAGE) !== 'off'; } catch (e) { return true; } }
 export function setIaActive(v) { try { localStorage.setItem(CLE_REGLAGE, v ? 'on' : 'off'); } catch (e) { /* rien */ } }
 export function nomMoteur() { return moteur?.nom || null; }
@@ -30,19 +63,18 @@ const avant = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(nu
 async function trouverMoteur() {
   if (moteur) return moteur;
   if (!essai) essai = (async () => {
+    const R = reglages();
+    if (R.mode === 'compatible' && R.url && R.modele) return (moteur = moteurCompatible(R));
+    if (R.mode === 'relais' && R.relais) return (moteur = moteurRelais(R.relais));
+    if (R.mode !== 'auto') return null;
     if (window.claude?.use) {
       try {
         const s = await avant(window.claude.use('sample'), 8000);
         if (s) return (moteur = { nom: 'claude', json: prompt => s.json(prompt, { modelTier: 'quick', cache: false }) });
       } catch (e) { /* pas disponible */ }
     }
-    if (IA_RELAIS) {
-      return (moteur = { nom: 'relais', json: async prompt => {
-        const r = await fetch(IA_RELAIS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
-        if (!r.ok) throw new Error('relais ' + r.status + ' ' + ((await r.json().catch(() => ({}))).erreur || ''));
-        return (await r.json()).resultat;
-      } });
-    }
+    if (IA_RELAIS) return (moteur = moteurRelais(IA_RELAIS));
+    if (IA_COMPATIBLE.url && IA_COMPATIBLE.modele) return (moteur = moteurCompatible({ ...IA_COMPATIBLE, cle: '' }));
     return null;
   })();
   return essai;
@@ -53,7 +85,7 @@ async function demander(prompt, valider) {
   if (Date.now() - dernierEchec < 60000) return null; // après un échec, on se tait une minute
   const m = await trouverMoteur(); if (!m) return null;
   try {
-    const v = await avant(m.json(prompt), DELAI);
+    const v = await avant(m.json(prompt), m.delai || DELAI);
     const ok = v && valider(v);
     if (!ok) throw new Error('réponse IA invalide');
     return ok;
