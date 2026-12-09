@@ -14,6 +14,27 @@ async function dialogues(max = 30) { for (let i = 0; i < max; i++) { if (!(await
 async function choisir(txt, top = true) { const b = page.locator(`#${top ? 'panel2' : 'panel'} button`, { hasText: txt }).first(); await b.click(); await wait(250); }
 async function teleport(x, y, dir) { await page.evaluate(([x, y, dir]) => window.__coach.W.placer(x, y, dir), [x, y, dir]); await wait(150); }
 async function A() { await page.locator('#bA').dispatchEvent('pointerdown'); await wait(350); }
+// joue un combat au tour par tour : on choisit un joueur puis sa première action (une fois sur trois, l'adjoint choisit)
+async function jouerCombat(nom, max = 400) {
+  let n = 0;
+  for (let i = 0; i < max; i++) {
+    if (await page.locator('#ov2.on').count()) { await shot(`${nom}-choix-${i}`); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
+    if (await page.locator('#ov.on #aGo').count()) { await shot(`${nom}-mitemps`); await page.locator('#aGo').click(); await wait(300); continue; }
+    if (await page.locator('#ov.on .notes').count() || !(await page.locator('#match.on').count())) return n;
+    if (await page.locator('#dlg.on').count()) { await page.locator('#dlg').click(); await wait(200); continue; }
+    const libre = page.locator('#mact [data-id]:not([disabled])');
+    if (await libre.count()) {
+      n++;
+      if (n % 3 === 0) { await page.locator('#mAuto').click(); await wait(300); continue; }
+      await libre.nth(n % (await libre.count())).click(); await wait(250);
+      if (n === 1) await shot(`${nom}-joueurs`);
+      continue;
+    }
+    if (await page.locator('#mact [data-a]').count()) { if (n === 1) await shot(`${nom}-actions`); await page.locator('#mact [data-a]').first().click(); await wait(300); if (n === 2) await shot(`${nom}-action`); continue; }
+    await page.locator('#mlog').click().catch(() => {}); await wait(300);
+  }
+  throw new Error('combat trop long');
+}
 
 try {
 await page.goto(URL); await wait(800); await shot('01-titre');
@@ -43,19 +64,17 @@ await teleport(12, 15, 'up'); await A(); await choisir('Terminer la journée'); 
 await teleport(4, 10, 'up'); await A(); await choisir('Pressing haut'); await choisir('Intense'); await choisir('Je dirige'); await page.locator('#jcv').click(); await wait(1800);
 for (let i = 0; i < 30; i++) { const box = await page.locator('#jcv').boundingBox(); await page.mouse.click(box.width * (0.3 + 0.4 * (i % 2)), box.height * (0.3 + 0.1 * (i % 3))); await wait(700); if (i === 5) await shot('15-chasse'); }
 await page.waitForFunction(() => document.querySelector('#jhud').textContent.includes('⏱ 0'), null, { timeout: 60000 }); await wait(2500); await shot('15b-chasse-fin'); await page.locator('#jcv').click(); await wait(500); await dialogues();
+// troisième séance le lendemain : match d'entraînement au tour par tour
+await teleport(12, 15, 'up'); await A(); await choisir('Terminer la journée'); await wait(500); await dialogues();
+await teleport(4, 10, 'up'); await A(); await choisir('Match d'); await wait(300); await page.locator('#panel #tGo').click(); await wait(300); await dialogues();
+console.log('actions jouées à l\'entraînement :', await jouerCombat('15c-entrainement')); await dialogues(); await shot('15d-apres-entrainement');
 // aller au match
 await teleport(12, 15, 'up'); await A(); await choisir('Aller directement au match'); await wait(500); await dialogues();
 await wait(400); await shot('16-compo');
 await page.locator('#panel #tGo').click(); await wait(300); await shot('17-causerie'); await choisir('Motivante'); await dialogues();
 await wait(1500); await shot('18-match');
-await page.locator('#mVit').click(); await page.locator('#mVit').click();
-for (let i = 0; i < 200; i++) {
-  if (await page.locator('#ov2.on').count()) { if (i < 400) await shot('19-decision-' + i); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
-  if (await page.locator('#ov.on #aGo').count()) { await shot('20-ajustements-' + i); await page.locator('#aGo').click(); await wait(300); continue; }
-  if (await page.locator('#ov.on .notes').count()) { await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(500); break; }
-  if (await page.locator('#dlg.on').count()) { await page.locator('#dlg').click(); }
-  await wait(500);
-}
+console.log('actions jouées en match :', await jouerCombat('19-match'));
+await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(500);
 await wait(900); await shot('22-classement');
 await page.locator('#panel .xbtn').click(); await wait(800); await dialogues(); await shot('23-lundi');
 const etat = await page.evaluate(() => ({ semaine: window.__coach.C.G.semaine, jour: window.__coach.C.G.jour, res: window.__coach.C.G.histo }));

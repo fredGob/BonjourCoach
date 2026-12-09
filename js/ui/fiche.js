@@ -6,7 +6,7 @@ import { openPanel, closePanel, whenClosed } from './dialogue.js';
 import { MORAL } from '../engine/tactique.js';
 import { XP_NIVEAU, PLAFOND_PROGRES } from '../engine/saison.js';
 import { monClub } from '../engine/semaine.js';
-import { qualites } from '../engine/physique.js';
+import { qualites } from '../engine/qualites.js';
 import { personnalite } from '../ia/ia.js';
 
 const POSTES = { GB: 'Gardien', DEF: 'Défenseur', MIL: 'Milieu', ATT: 'Attaquant' };

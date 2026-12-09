@@ -57,7 +57,7 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 | Dossier | Contenu |
 |---|---|
 | `js/data.js` | **Les données à modifier** : clubs, niveaux, styles de départ, scénarios, textes des présidents, noms, répliques. |
-| `js/engine/` | Règles pures, sans affichage : `tactique.js` (styles, force), `match.js` (simulation par tranches de 5 minutes), `saison.js` (effectifs, calendrier, classement, progression), `semaine.js` (déroulé d'une partie). |
+| `js/engine/` | Règles pures, sans affichage : `tactique.js` (styles, force), `combat.js` (match au tour par tour), `qualites.js` (21 qualités par joueur), `saison.js` (effectifs, calendrier, classement, progression), `semaine.js` (déroulé d'une partie). |
 | `js/ui/` | Écrans : complexe (`world.js`), menus (`menus.js`), mini-jeux (`training.js`), match (`match-ui.js`), dialogues (`dialogue.js`), dessins (`art.js`). |
 | `tools/simule.mjs` | Équilibrage : simule des saisons entières avec un coach automatique. |
 | `tests/` | Tests du moteur (Node) et parcours téléphone (Playwright). |
@@ -69,29 +69,41 @@ Spec complète : document « Spec — Coach de district, jeu de football mobile 
 3. Parcours complet en émulation téléphone (serveur lancé, Playwright installé) : `node tests/e2e.mjs`
 4. Équilibrage : `node tools/simule.mjs staubin contre 100 2` (club, stratégie `fixe` / `hasard` / `contre`, nombre de saisons, étoiles par séance).
 
-Résultats actuels (100 saisons, coach automatique qui choisit le style qui bat l'adversaire, 2 étoiles par séance) : Saint-Aubin finit 5e en moyenne, top 4 dans 42 % des saisons, champion dans 11 %. Sans adapter son style : 10e en moyenne.
+Résultats actuels : voir la section v0.8.
 
 ## Mettre en ligne chez Hostinger
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
-## v0.7 : moteur de match physique (foot-match-engine)
+## v0.8 : match au tour par tour (l'ancien moteur physique est supprimé)
 
-Les matchs du coach sont joués par le moteur de `fredGob/foot-match-engine`, copié dans `js/engine/moteur/engine.js`
-par `node tools/importe-moteur.mjs ../chemin/foot-match-engine` (ne pas modifier la copie à la main).
+Coach contre coach, en alternance, comme un combat de dresseurs (`js/engine/combat.js`, écran `js/ui/match-ui.js`) :
 
-- `js/engine/physique.js` : niveau, poste et forme → 21 qualités ; style → tactique prédéfinie du moteur ; curseurs → largeur,
-  pressing, hauteur du bloc ; 4-5-1 → 4-2-3-1. Le bonus « façon RPG » (style contre style, maîtrise, jeu d'équipe, curseurs, moral)
-  s'ajoute aux qualités (`BONUS`), le niveau pèse via `ECHELLE`.
-- Vue du match en hauteur (on attaque vers le haut), en « temps forts » : le jeu défile en accéléré, chaque but et arrêt est rejoué à vitesse réelle (5 s avant, 1,2 s après). ×1 ≈ 2 min 30 le match, ×2 ≈ 1 min 45, ×4 ≈ 40 s (seuls les buts revus). « Avancer » saute à la prochaine décision.
-- Mi-temps et 65e : style, curseurs et remplacements passent au moteur ; la fraîcheur affichée est celle du moteur.
-- Les autres matchs de la journée restent simulés par l'ancien moteur rapide (`js/engine/match.js`).
-- Réglage : `node tools/calibre.mjs staubin corbieres 24 direct direct` (variables `BC_ECHELLE`, `BC_BONUS`).
+1. Chaque équipe défend trois **jauges** (Axe, Côtés, Jeu aérien), à 100, et a un **souffle**.
+2. À ton tour, tu choisis **un joueur**, puis **une de ses 3 actions** (2 selon son poste + 1 « signature » tirée de ses qualités).
+   Chaque joueur a **2 coups par mi-temps**, chaque équipe **6 actions par mi-temps**.
+3. Actions « dégâts » (une-deux, percée, appel en profondeur, centre, ballon long, coup de pied arrêté, pressing) : elles font baisser
+   une jauge. Actions « statut » : conservation (fatigue l'adversaire), changement d'aile (prochaine attaque côté/aérienne ×1,6),
+   temporiser (+15 souffle, leur prochaine attaque −30 %), pressing (leur prochaine action ratera plus). Frappe de loin : tir direct.
+4. **Types** : chaque action a un des 5 styles. Contre le style de l'équipe qui défend : ×1,5 (super efficace), ×0,6 (peu efficace) ou ×1.
+   Une action du style de son équipe frappe plus fort, d'autant plus que ce style est maîtrisé à l'entraînement.
+5. **Niveau** : dégâts et réussite suivent les qualités du joueur face à celles des défenseurs.
+6. Jauge à 0 = **occasion** (tireur contre gardien), puis la défense se replace. Sans jauge cassée, 0-0.
+7. Cartons : pressing raté (30 % de jaune), faute sur une percée ou un appel réussi (14 %). Deux jaunes : expulsé, l'équipe défend moins bien.
+8. Mi-temps : causerie, style, curseurs, changements (un entrant arrive avec tous ses coups). Notes en fin de match.
+
+**Match d'entraînement** (une des 3 séances de la semaine) : une période contre une équipe de passage un peu plus faible
+(réserve, vétérans, U19…). Chaque action réussie donne de l'expérience au joueur (plafond +3 sur la saison inchangé) et de la maîtrise
+au style de l'action. −12 de forme pour ceux qui jouent, les autres récupèrent.
+
+Les autres matchs de la journée sont joués par deux coachs automatiques avec les mêmes règles.
+Réglages (variables pour `tools/simule.mjs`) : `BC_EXPO` (poids du niveau, 1,0), `BC_PUIS` (dégâts, 0,65), `BC_STAB` (bonus du style de l'équipe, 0,15).
+Résultats (30 saisons) : 2,6 buts par match ; Saint-Aubin top 4 dans 40 % des saisons en choisissant le style qui bat l'adversaire, 3 % sinon.
 
 ## v0.7.2 : fiche joueur
 
 `js/ui/fiche.js` : identité (poste, âge, métier, caractère), statut pour dimanche, promesse en cours, niveau et progression,
-forme, moral, statistiques de la saison, dernières notes, 21 qualités sur 20 (les mêmes que celles du moteur de match).
+forme, moral, statistiques de la saison, dernières notes, 21 qualités sur 20 (elles comptent dans le match au tour par tour).
 S'ouvre depuis la tactique (sélectionner un joueur, puis « Fiche »), l'effectif (toucher un joueur) et le téléphone (bouton « Fiche »).
 
 ## v0.7.3 : bouton B (retour), relais IA prêt à brancher

@@ -5,7 +5,7 @@ import { CYCLE, duel, battus, batteurs, bonusStyle } from '../js/engine/tactique
 import { calendrier, gagnerXp, PLAFOND_PROGRES } from '../js/engine/saison.js';
 import * as W from '../js/engine/semaine.js';
 import { makeRng } from '../js/engine/rng.js';
-import { jouerTranche, noter } from '../js/engine/match.js';
+import { noter, finirMatch } from '../js/engine/combat.js';
 
 test('chaque style bat exactement deux styles et perd contre deux', () => {
   for (const s of CYCLE) { assert.equal(battus(s).length, 2); assert.equal(batteurs(s).length, 2); }
@@ -38,7 +38,54 @@ test('pas plus de 3 séances par semaine', () => {
 });
 test('une saison complète se joue jusqu\'au bout', () => {
   const G = W.nouvellePartie(1, 'tilleuls', 2), rng = makeRng(3);
-  while (!G.fini) { for (let d = 0; d < 6; d++) W.finJournee(G); const { M, k } = W.preparerMatch(G, rng); while (!M.fini) jouerTranche(M); W.cloturerSemaine(G, M, k, noter(M, rng), rng); }
+  while (!G.fini) { for (let d = 0; d < 6; d++) W.finJournee(G); const { M, k } = W.preparerMatch(G, rng); finirMatch(M); W.cloturerSemaine(G, M, k, noter(M, rng), rng); }
   assert.equal(G.S.resultats.length, 22);
   assert.ok(W.verdict(G).fin);
+});
+
+// ---- match au tour par tour
+import * as K from '../js/engine/combat.js';
+function unMatch(seed) {
+  const G = W.nouvellePartie(1, 'staubin', seed), rng = makeRng(seed);
+  return { G, rng, ...W.preparerMatch(G, rng) };
+}
+test('tour par tour : alternance, 6 actions par équipe et par mi-temps, coups limités', () => {
+  const { M } = unMatch(4);
+  const parEquipe = [0, 0];
+  while (!M.fini) {
+    if (K.estMiTemps(M)) { assert.deepEqual(parEquipe, [K.TOURS, K.TOURS]); K.secondePeriode(M); }
+    const k = K.tourDe(M); parEquipe[k]++;
+    const c = K.choixIA(M, k);
+    assert.ok(M.coups[c.id] > 0);
+    K.jouerAction(M, k, c.id, c.act);
+    for (const v of Object.values(M.coups)) assert.ok(v >= 0);
+  }
+  assert.deepEqual(parEquipe, [2 * K.TOURS, 2 * K.TOURS]);
+});
+test('tour par tour : jouer hors de son tour ou sans coup est refusé', () => {
+  const { M } = unMatch(5);
+  const autre = 1 - K.tourDe(M), id = M.sides[autre].onze.find(o => o.poste !== 'GB').id;
+  assert.throws(() => K.jouerAction(M, autre, id, K.actionsDe(K.joueur(M.sides[autre], id))[0]));
+});
+test('efficacité des types : super efficace ×1,5, peu efficace ×0,6', () => {
+  assert.equal(K.efficacite('pressing', 'possession'), 1.5);
+  assert.equal(K.efficacite('possession', 'pressing'), 0.6);
+  assert.equal(K.efficacite('bloc', 'bloc'), 1);
+});
+test('chaque joueur de champ a 3 actions, le gardien aucune', () => {
+  const { M } = unMatch(6);
+  for (const c of K.choixPossibles(M, 0)) assert.equal(c.actions.length, 3);
+  assert.ok(!K.choixPossibles(M, 0).some(c => c.poste === 'GB'));
+});
+test('une jauge à zéro donne une occasion (but ou arrêt), puis la défense se replace', () => {
+  let vu = false;
+  for (let s = 1; s < 30 && !vu; s++) {
+    const { M } = unMatch(s);
+    while (!M.fini && !vu) {
+      if (K.estMiTemps(M)) K.secondePeriode(M);
+      const k = K.tourDe(M), c = K.choixIA(M, k), evs = K.jouerAction(M, k, c.id, c.act);
+      if (evs[0].casse) { vu = true; assert.ok(['but', 'arret'].includes(evs[1].type)); assert.equal(M.jauges[1 - k][evs[0].cible], K.JAUGE_MAX); }
+    }
+  }
+  assert.ok(vu);
 });
