@@ -122,12 +122,12 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
       <div class="trow"><div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div></div>
       <div class="terrain">${lignes.map(l => `<div class="tligne">${l.map(pion).join('')}</div>`).join('')}</div>
       <p class="muted tastuce">Touche un joueur pour sa fiche · appui long pour l'échanger · <button class="lien" id="tAuto">onze automatique</button></p>
-      <div class="sect">Attaques · ${STYLES[t.style].nom}</div>
-      ${carteEquipe(G)}
       <div class="sect">Remplaçants (${NB_REMPLACANTS})</div>
       ${banc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id })).join('')}
       <div class="sect">Non convoqués (${nc.length}) <small class="muted">· leur moral baissera</small></div>
       ${nc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id, extra: j.nonConvoque === G.semaine - 1 ? ' · <span class="bad">déjà écarté la semaine dernière</span>' : '' })).join('')}
+      <div class="sect">Attaques · ${STYLES[t.style].nom}</div>
+      ${carteEquipe(G)}
       ${sel ? `<div class="tsel"><span>Échanger <b>${esc(nomCourt(par[sel]))}</b> : touche l'autre joueur.</span><button class="btn small" id="tAnn">Annuler</button></div>` : ''}
       ${bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''}`;
     const p = openPanel(html, { keep: true, close: !bouton });

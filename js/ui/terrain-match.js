@@ -111,9 +111,11 @@ export function creerTerrain(cv, M, k) {
   function image(now) {
     const dt = Math.min(0.05, (now - dernier) / 1000) * T.vitesse; dernier = now;
     for (const kk of [0, 1]) for (const p of T.joueurs[kk]) {
-      const c = p.cible || repos(kk, p);
+      // marquage : un défenseur colle l'attaquant qu'il surveille, côté de son propre but
+      const mq = !p.cible && p.marque ? { x: p.marque.x, y: p.marque.y + (kk === k ? 2.5 : -2.5) } : null;
+      const c = p.cible || mq || repos(kk, p);
       // les joueurs suivent un peu le ballon (vers lui, sans y aller)
-      const att = p.cible ? 0 : (p.poste === 'GB' ? 0.08 : 0.16);
+      const att = p.cible || mq ? 0 : (p.poste === 'GB' ? 0.1 : 0.24);
       const tx = c.x + (T.ballon.x - c.x) * att, ty = c.y + (T.ballon.y - c.y) * att * 0.6;
       const v = p.cible?.v || 1, f = 1 - Math.exp(-dt * 4.5 * v);
       p.x += (tx - p.x) * f; p.y += (ty - p.y) * f;
@@ -139,7 +141,7 @@ export function creerTerrain(cv, M, k) {
   const pied = p => () => ({ x: p.x, y: p.y + (p.cote || 0) });
   // un joueur court vers un point (v : vitesse relative)
   T.court = (p, pt, v = 1) => { p.cible = { x: clamp(pt.x, 2, 66), y: clamp(pt.y, 1, 104), v }; };
-  T.libere = () => { for (const kk of [0, 1]) for (const p of T.joueurs[kk]) p.cible = null; T.actif = null; };
+  T.libere = () => { for (const kk of [0, 1]) for (const p of T.joueurs[kk]) { p.cible = null; p.marque = null; } T.actif = null; };
   // enchaîne des passes entre joueurs
   async function chaine(ps, ms = 420, haut = 0) {
     for (const p of ps) { T.actif = p; await T.passe(pied(p), ms, haut); }
@@ -159,6 +161,16 @@ export function creerTerrain(cv, M, k) {
       await attendre(250); return;
     }
     if (!e.degats) return;
+    if (e.ko) {
+      // l'action va au bout : le buteur reçoit dans la surface, frappe, le gardien plonge du mauvais côté, filet !
+      let tireur = depuis || T.pion(kk, 'ATT', 0);
+      const bt = e.buteur && T.joueurs[kk].find(p => p.id === e.buteur);
+      if (bt && bt !== tireur) { T.court(bt, pt(kk, 30 + Math.random() * 8, 11), 2.6); await attendre(200); T.actif = tireur; await chaine([bt], 330); tireur = bt; }
+      const cote = Math.random() < 0.5 ? -1 : 1, cible = pt(kk, 34 + cote * 3, -1.6);
+      T.court(gb, { x: gb.x - (cible.x - gb.x) * 1.2, y: gb.y }, 3.5);
+      T.actif = null; await T.passe(cible, 300, 0.25);
+      T.butMarque = { kk, tireur }; return;
+    }
     // frappe cadrée : le gardien plonge et repousse (le but, lui, vient avec le KO)
     const tir = pt(kk, 34 + (Math.random() * 10 - 5), 3);
     T.court(gb, { x: tir.x, y: gb.y }, 3);
@@ -200,29 +212,60 @@ export function creerTerrain(cv, M, k) {
   };
 
   // joue l'animation d'une attaque ; e = événement « attaque » (k, id, rate, degats) ; ko : le coup va finir au but
-  T.attaque = async (e, ko = false) => {
+  T.attaque = async (e, ko = false, buteur = null) => {
+    T.butMarque = null; T.koEnCours = ko;
     const kk = e.k, sc = SCENES[e.id];
     T.libere(); T.bloc[1 - kk].dy = 0;
     // le ballon part de chez nous : un défenseur central le reçoit
     // le ballon part de chez nous (un défenseur le reçoit), sauf pour les attaques qui commencent par le récupérer chez eux
     const chezEux = ['recup', 'pressing', 'contrePressing', 'casser', 'impact', 'harceler', 'laisserVenir'].includes(e.id);
     const dep = chezEux ? T.pion(1 - kk, 'DEF', 1) : T.pion(kk, 'DEF', 1); T.actif = dep; await T.passe(pied(dep), 220);
-    if (sc) await sc(kk, { ...e, ko }); else await attendre(400);
+    soutien(kk, e);
+    if (sc) await sc(kk, { ...e, ko, buteur }); else await attendre(400);
+    if (T.butMarque) return;   // le but se fête : T.but prend la suite sans rien replacer
     T.libere(); T.bloc[kk].dy = 0; T.bloc[kk].sx = 1; T.bloc[1 - kk].dy = 0;
   };
+  // tout le monde joue : les attaquants et deux milieux font des appels, les défenseurs adverses les marquent
+  function soutien(kk, e) {
+    const st = ['tourner', 'temporiser', 'compact', 'repli', 'laisserVenir'].includes(e.id);
+    T.bloc[kk].dy = Math.max(T.bloc[kk].dy, st ? 4 : 10); T.bloc[1 - kk].dy = st ? 0 : -4;
+    if (st) return;
+    const atts = T.joueurs[kk].filter(p => p.poste === 'ATT'), mils = T.joueurs[kk].filter(p => p.poste === 'MIL');
+    atts.forEach((p, i) => T.court(p, pt(kk, clamp(p.bx + (i % 2 ? 6 : -6), 8, 60), 16 + Math.random() * 8), 0.8));
+    [mils[0], mils[mils.length - 1]].filter(Boolean).forEach(p => T.court(p, pt(kk, p.bx < 34 ? 10 : 58, 30 + Math.random() * 8), 0.9));
+    const cibles = [...atts, ...mils];
+    for (const d of T.joueurs[1 - kk].filter(p => p.poste === 'DEF')) {
+      const q = cibles.reduce((b, c) => Math.hypot(c.x - d.x, c.y - d.y) < Math.hypot(b.x - d.x, b.y - d.y) ? c : b, cibles[0]);
+      if (q) d.marque = q;
+    }
+  }
   // but : le ballon file au fond, le filet se gonfle, « BUT ! », les buteurs fêtent ça au poteau de corner
   T.but = async (kk, tireurId, club) => {
-    const haut = kk === k, tireur = T.joueurs[kk].find(p => p.id === tireurId) || T.pion(kk, 'ATT', 0);
-    T.libere(); T.court(tireur, pt(kk, 34, 11), 3); await attendre(250);
-    T.ballon.x = tireur.x; T.ballon.y = tireur.y;
-    await T.passe(pt(kk, 32 + Math.random() * 4, -1.5), 300, 0.4);
+    const haut = kk === k, adv = 1 - kk;
+    let tireur = T.joueurs[kk].find(p => p.id === tireurId) || T.pion(kk, 'ATT', 0);
+    if (!T.butMarque) {
+      // (au cas où l'action n'est pas allée au bout) : frappe directe
+      T.libere(); T.court(tireur, pt(kk, 34, 11), 3); await attendre(250);
+      T.ballon.x = tireur.x; T.ballon.y = tireur.y;
+      await T.passe(pt(kk, 32 + Math.random() * 4, -1.5), 300, 0.4);
+    } else tireur = T.butMarque.tireur;
+    T.butMarque = null; T.koEnCours = false;
     T.filet = { haut, v: 0 }; const t0 = performance.now();
     T.texte = { txt: 'BUT !', coul: club.c1, t0 };
-    const corner = pt(kk, 66, 2);
-    for (const p of T.joueurs[kk]) if (p.poste !== 'GB') T.court(p, { x: corner.x - 4 + Math.random() * 8, y: corner.y + (haut ? 3 : -3) + Math.random() * 6 }, p === tireur ? 2 : 1.3);
+    // le buteur file au poteau de corner, les coéquipiers le rejoignent ; les autres rentrent tête basse
+    const corner = pt(kk, tireur.x < 34 ? 3 : 65, 3);
+    for (const p of T.joueurs[kk]) { p.marque = null; if (p.poste !== 'GB') T.court(p, { x: corner.x + (Math.random() * 8 - 4) * (p === tireur ? 0 : 1), y: corner.y + (haut ? 1 : -1) * (p === tireur ? 0 : 2 + Math.random() * 6) }, p === tireur ? 2.2 : 1.2); }
+    for (const p of T.joueurs[adv]) { p.marque = null; p.cible = null; }
+    T.bloc[adv].dy = 0;
     await new Promise(ok => { const f = now => { const t = (now - t0) / 500; T.filet.v = Math.sin(Math.min(1, t) * Math.PI) * 2; if (t < 1) requestAnimationFrame(f); else ok(); }; requestAnimationFrame(f); });
-    T.filet = 0; await attendre(1300);
-    T.texte = null; T.libere(); T.ballon = { x: 34, y: 52.5, h: 0 };
+    T.filet = 0;
+    // le gardien va chercher le ballon au fond des filets
+    const gb = T.pion(adv, 'GB'); T.court(gb, { x: T.ballon.x, y: T.ballon.y + (haut ? 1.5 : -1.5) }, 1.2);
+    await attendre(1200);
+    T.texte = null;
+    // tout le monde se replace pour l'engagement ; le gardien renvoie le ballon au rond central
+    T.libere(); T.bloc[kk].dy = 0; T.bloc[kk].sx = 1;
+    T.actif = null; await T.passe({ x: 34, y: 52.5 }, 700, 1);
   };
   T.coupEnvoi = () => { T.libere(); T.ballon = { x: 34, y: 52.5, h: 0 }; for (const kk of [0, 1]) T.bloc[kk] = { dy: 0, sx: 1 }; };
   return T;

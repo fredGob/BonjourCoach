@@ -75,6 +75,15 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.17 : mi-temps sans remise à zéro, buts animés jusqu'au bout
+
+- Mi-temps : les PV ne reviennent plus à 100, chaque équipe récupère `RECUP_PV` (12) ; les crans repartent de zéro. `DEGATS` 0,32.
+- L'attaque qui fait KO va au bout : le buteur (celui du but) reçoit dans la surface, frappe, le gardien plonge du mauvais côté,
+  le ballon finit au fond ; puis « BUT ! », célébration au poteau de corner, le gardien va chercher le ballon et le renvoie au
+  rond central pendant que tout le monde se replace (`T.butMarque` dans `terrain-match.js`).
+- Plus de joueurs bougent : appels des attaquants et des milieux excentrés, marquage par les défenseurs adverses (`soutien`).
+- Écran tactique : style, terrain, remplaçants, non convoqués, puis tout à la fin les attaques et les notes d'équipe.
+
 ## v0.16 : écran tactique sur une page
 
 Plus d'onglets : en haut le style (5 boutons : « fort » / « faible » contre l'adversaire connu, ★ = style qui va le mieux aux

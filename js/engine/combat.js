@@ -14,7 +14,7 @@ import { qualites } from './qualites.js';
 export const TOURS = 8;              // tours par mi-temps (à affiner avec Fred)
 export const PV_MAX = 100;
 const env = globalThis.process?.env || {};
-const DEGATS = +env.BC_DEG || 0.34;
+const DEGATS = +env.BC_DEG || 0.32;
 const PLAFOND = +env.BC_PLAF || 25;   // dégâts maximum d'un coup  // échelle des dégâts (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
 
@@ -164,7 +164,13 @@ function nouveauCombat(M) {
   M.t = 0;
 }
 export const estMiTemps = M => M.mitemps === 1 && M.t >= TOURS;
-export function secondePeriode(M) { M.mitemps = 2; for (const id in M.souffle) M.souffle[id] = Math.min(100, M.souffle[id] + RECUP_MT); nouveauCombat(M); }
+// seconde période : on garde les PV de la fin de la première (+RECUP_PV), les crans repartent de zéro
+export const RECUP_PV = 12;
+export function secondePeriode(M) {
+  M.mitemps = 2; for (const id in M.souffle) M.souffle[id] = Math.min(100, M.souffle[id] + RECUP_MT);
+  const pv = M.pv.map(v => Math.min(PV_MAX, v + RECUP_PV));
+  nouveauCombat(M); M.pv = pv;
+}
 const RECUP_MT = 12;                 // souffle récupéré à la mi-temps
 // souffle de l'équipe (0-100) : moyenne des 11 sur le terrain
 export const souffle = (M, k) => moy(M.sides[k].onze.map(o => M.souffle[o.id] ?? 100));

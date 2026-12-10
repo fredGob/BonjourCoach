@@ -55,12 +55,12 @@ test('les stats d\'équipe viennent de la compo ; offensif / défensif les dépl
   assert.ok(of.att > eq.att && of.def < eq.def && df.def > eq.def && df.att < eq.att);
   for (const k of ['att', 'def', 'vit']) assert.ok(eq[k] > 20 && eq[k] < 110, `${k} = ${eq[k]}`);
 });
-test('2 combats de TOURS tours ; un KO donne un but et la jauge revient à fond', () => {
+test('2 combats de TOURS tours ; un KO donne un but et la jauge revient à fond ; à la mi-temps, +RECUP_PV seulement', () => {
   let vuBut = false;
   for (let s = 1; s < 10; s++) {
     const { M } = unMatch(s); let tours = 0;
     while (!M.fini) {
-      if (K.estMiTemps(M)) { assert.equal(tours, K.TOURS); K.secondePeriode(M); assert.deepEqual(M.pv, [K.PV_MAX, K.PV_MAX]); }
+      if (K.estMiTemps(M)) { assert.equal(tours, K.TOURS); const av = [...M.pv]; K.secondePeriode(M); assert.deepEqual(M.pv, av.map(v => Math.min(K.PV_MAX, v + K.RECUP_PV))); }
       const evs = K.tourIA(M); tours++;
       const b = evs.find(e => e.type === 'but'); if (b) { vuBut = true; assert.equal(M.pv[1 - b.k] > 0, true); }
     }

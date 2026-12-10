@@ -9,7 +9,7 @@ import { ecusson } from './art.js';
 import { creerTerrain } from './terrain-match.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe,
-  degatsMoyens, statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent, efficacite } from '../engine/combat.js';
+  degatsMoyens, statEffective, remplacer, RECUP_PV, noter, phraseStyle, souffle, reussite, talent, efficacite } from '../engine/combat.js';
 import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 // ------------------------------------------------------------------ causerie
@@ -93,9 +93,9 @@ async function combat(G, M, k, connu) {
       G.scout[G.semaine] = true; connu = true;
       const adapte = iaMiTemps(M, 1 - k, C.rng);
       await miTemps(G, M, k, adapte);
-      secondePeriode(M); vu[0] = vu[1] = PV_MAX; T.placer(); T.coupEnvoi(); maj();
+      secondePeriode(M); vu[0] = M.pv[0]; vu[1] = M.pv[1]; T.placer(); T.coupEnvoi(); maj();
       if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`, 1100);
-      foot.sifflet(); await dire('Deuxième combat ! Les jauges sont pleines.', 900);
+      foot.sifflet(); await dire(`Deuxième période ! Chaque équipe récupère ${RECUP_PV} PV à la pause.`, 1000);
     }
     rapide.on = false; T.vitesse = 1;
     const monChoix = await choisirAttaque(M, k, connu);
@@ -108,11 +108,12 @@ async function combat(G, M, k, connu) {
       else if (e.type === 'attaque') {
         $('mlog').innerHTML = `${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`;
         const ko = evs.slice(i + 1).some(x => x.type === 'but' && x.k === e.k) && !evs.slice(i + 1).some(x => x.type === 'attaque' && x.k === e.k);
-        await T.attaque(e, ko);
+        const eb = ko ? evs.slice(i + 1).find(x => x.type === 'but' && x.k === e.k) : null;
+        await T.attaque(e, ko, eb?.tid);
         if (e.rate) { foot.rate(); await dire('C\'est raté ! Ballon perdu.', 650); continue; }
         if (e.degats) {
           foot.frappe(); vu[1 - e.k] = Math.max(0, vu[1 - e.k] - e.degats); maj();
-          await dire(`${e.genie ? '<b>Éclair de génie !</b> ' : ''}${e.degats} de dégâts.${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, 900);
+          await dire(`${e.genie ? '<b>Éclair de génie !</b> ' : ''}${e.degats} de dégâts.${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, ko ? 350 : 900);
         }
       } else if (e.type === 'cran') {
         maj(); foot.passe();
