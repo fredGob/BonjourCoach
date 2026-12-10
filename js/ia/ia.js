@@ -135,13 +135,13 @@ async function demander(prompt, valider, { prioritaire = false, max = 400 } = {}
 // nettoie un texte de l'IA ; s'il est trop long, on coupe à la fin d'une phrase (jamais au milieu, demande de Fred)
 const propre = (t, max = 260) => {
   if (typeof t !== 'string') return '';
-  t = t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/[<>]/g, '').replace(/\[[^\]]{1,40}\]/g, 'un coéquipier').replace(/\s+/g, ' ').trim(); // marqueur oublié par le modèle, ex. « [titulaire] »
   if (t.length <= max) return t;
   const fins = [...t.slice(0, max + 1).matchAll(/[.!?…](?=\s|$)/g)];
   return fins.length ? t.slice(0, fins[fins.length - 1].index + 1) : t; // pas de fin de phrase : on garde tout
 };
 
-const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. TOUT EST COURT : un message ou une réponse = une seule phrase de 15 mots maximum (deux toutes petites phrases au plus), toujours terminée. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
+const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. N'écris jamais de texte à compléter ni de mot entre crochets : écris directement les vrais mots. TOUT EST COURT : un message ou une réponse = une seule phrase de 15 mots maximum (deux toutes petites phrases au plus), toujours terminée. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
 
 // ------------------------------------------------------------------ échange avec un joueur
 // Deux appels (demande de Fred, 10/12) : 1) le message du joueur et 3 réponses possibles du coach ;
@@ -151,7 +151,7 @@ const canalTxt = c => c === 'sms' ? 'messagerie sur téléphone (style SMS : phr
 const filTxt = fil => fil?.length ? `\nVos derniers échanges (du plus ancien au plus récent) :\n${fil.map(l => '- ' + l).join('\n')}\n` : '\nVous ne vous êtes encore jamais parlé en privé.\n';
 const contexteJoueur = ctx => `Situation : ${ctx.situation}
 Le joueur : ${JSON.stringify(ctx.joueur)}
-${filTxt(ctx.fil)}Canal : ${canalTxt(ctx.canal)}.`;
+${ctx.equipe ? `L'équipe : ${ctx.equipe}\nS'il parle d'un coéquipier, il le nomme par son prénom, pris dans cette liste (jamais d'autre nom).\n` : ''}${filTxt(ctx.fil)}Canal : ${canalTxt(ctx.canal)}.`;
 const SENS = {
   encourager: 'réponse chaleureuse ou rassurante, qui fait du bien au joueur',
   promettre: 'le coach lui promet une place de titulaire dimanche',

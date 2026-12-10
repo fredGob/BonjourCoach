@@ -71,8 +71,25 @@ export function filRelation(G, j) {
   const sms = (f?.msgs || []).filter(m => !m.attente).slice(-10).map(m => `SMS ${jours[m.j]} sem. ${m.s + 1} — ${m.de === 'moi' ? 'le coach' : j.prenom} : ${brut(m.t)}`);
   return [...(j.souv || []).map(x => 'Au vestiaire, ' + x), ...sms];
 }
+// l'effectif et la dernière feuille de match : pour que le joueur cite ses coéquipiers par leur vrai prénom
+const POSTE = { GB: 'gardien', DEF: 'défenseur', MIL: 'milieu', ATT: 'attaquant' };
+export function equipe(G, j) {
+  const club = S.monClub(G), h = G.histo[G.histo.length - 1], autres = club.joueurs.filter(x => x.id !== j.id);
+  const nom = x => `${x.prenom} ${x.nom}`;
+  let txt = `Coéquipiers : ${autres.map(x => `${nom(x)} (${POSTE[x.poste]}${G.moi.onze.some(o => o.id === x.id) ? ', dans le onze prévu' : ''})`).join(', ')}.`;
+  if (h) {
+    const js = club.joueurs.filter(x => x.dernier?.semaine === h.semaine), d = x => x.dernier;
+    const tit = js.filter(x => d(x).joue && d(x).titulaire), entres = js.filter(x => d(x).joue && !d(x).titulaire);
+    const banc = js.filter(x => !d(x).joue && d(x).convoque), out = js.filter(x => !d(x).joue && !d(x).convoque);
+    const note = x => d(x).note != null ? ` ${d(x).note}` : '';
+    txt += ` Dernière feuille de match (${h.score[0]}-${h.score[1]} contre ${h.adv}) : titulaires ${tit.map(x => nom(x) + note(x)).join(', ') || '—'} ;`
+      + ` entrés en jeu ${entres.map(x => nom(x) + note(x)).join(', ') || 'aucun'} ; restés sur le banc ${banc.map(nom).join(', ') || 'aucun'} ;`
+      + ` pas convoqués ${out.map(nom).join(', ') || 'aucun'} ; buteurs ${js.filter(x => d(x).buts).map(x => nom(x) + (d(x).buts > 1 ? ` (${d(x).buts})` : '')).join(', ') || 'aucun'}. (Les notes sont sur 10.)`;
+  }
+  return txt;
+}
 function ctxEchange(G, j, canal, rng) {
-  return { canal, joueur: infosJoueur(G, j), situation: situation(G, rng), fil: filRelation(G, j) };
+  return { canal, joueur: infosJoueur(G, j), situation: situation(G, rng), equipe: equipe(G, j), fil: filRelation(G, j) };
 }
 export function echange(G, j, canal, cas, rng, { prioritaire = false } = {}) {
   const initiative = cas === 'initiative';
