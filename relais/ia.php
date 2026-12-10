@@ -49,7 +49,10 @@ if ($fournisseur === 'compatible') {
     $brut = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     $d = is_string($brut) ? json_decode($brut, true) : null;
     if ($code !== 200 || !is_array($d)) { error_log('Bonjour Coach, relais IA : HTTP ' . $code . ' ' . substr((string) $brut, 0, 300)); repondre(502, ['erreur' => 'le modèle ne répond pas (' . $code . ')']); }
-    $texte = (string) ($d['choices'][0]['message']['content'] ?? '');
+    // le contenu peut être une liste de morceaux (Mistral Magistral : thinking + text) : on ne garde que le texte
+    $contenu = $d['choices'][0]['message']['content'] ?? '';
+    $texte = is_array($contenu) ? implode('', array_map(fn($c) => is_array($c) && ($c['type'] ?? '') === 'text' ? (string) ($c['text'] ?? '') : '', $contenu)) : (string) $contenu;
+    $texte = preg_replace('/<think>.*?<\/think>/s', '', $texte);
 } else {
     // Claude, avec le SDK officiel (installé par « composer install » dans ce dossier).
     if (!is_file(__DIR__ . '/vendor/autoload.php')) repondre(500, ['erreur' => 'dossier vendor absent : lancer « composer install » dans relais/']);

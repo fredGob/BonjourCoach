@@ -31,21 +31,37 @@ export function reglages() {
   return { mode: 'auto', url: IA_COMPATIBLE.url, modele: IA_COMPATIBLE.modele, cle: '', relais: IA_RELAIS, ...r };
 }
 export function setReglages(r) { try { localStorage.setItem(CLE_MOTEUR, JSON.stringify(r)); } catch (e) { /* rien */ } moteur = null; essai = null; dernierEchec = 0; }
-// lit un objet JSON dans une réponse de modèle (certains l'entourent de ```json ou d'une phrase)
+// lit un objet JSON dans une réponse de modèle (certains l'entourent de ```json, d'une phrase,
+// ou d'un raisonnement <think>…</think> pour les modèles locaux qui « réfléchissent »)
 export function extraireJson(texte) {
-  const t = String(texte || ''), a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('pas de JSON dans la réponse');
-  return JSON.parse(t.slice(a, b + 1));
+  const t = String(texte || '').replace(/<think>[\s\S]*?<\/think>/gi, ''), a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('pas de JSON dans la réponse' + (t.trim() ? ` (le modèle a répondu : « ${t.trim().slice(0, 140)} »)` : ' (réponse vide)'));
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { throw new Error(`JSON illisible (« ${t.slice(a, a + 140)} »)`); }
 }
-// appel direct à une API compatible OpenAI (POST <url>/chat/completions)
+// texte d'un message : une chaîne, ou une liste de morceaux (Mistral Magistral et d'autres modèles « qui réfléchissent »
+// renvoient [{type:'thinking',…},{type:'text',text:'…'}]) : on ne garde que le texte
+export function texteMessage(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.filter(c => c && (c.type === 'text' || typeof c === 'string')).map(c => typeof c === 'string' ? c : c.text || '').join('');
+  return '';
+}
+// appel direct à une API compatible OpenAI (POST <url>/chat/completions).
+// On demande du JSON strict (response_format) ; si le serveur ne connaît pas l'option (erreur 400/422), on réessaie sans.
 export function moteurCompatible({ url, modele, cle }) {
   const base = url.replace(/\/+$/, '');
+  const appel = (prompt, strict) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cle ? { Authorization: 'Bearer ' + cle } : {}) },
+    body: JSON.stringify({ model: modele, temperature: 0.8, ...(strict ? { response_format: { type: 'json_object' } } : {}),
+      messages: [{ role: 'user', content: prompt + '\n\nRéponds uniquement par l\'objet JSON demandé, sans texte autour.' }] }) });
   return { nom: 'compatible', delai: 45000, json: async prompt => {
-    const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cle ? { Authorization: 'Bearer ' + cle } : {}) },
-      body: JSON.stringify({ model: modele, temperature: 0.8, messages: [{ role: 'user', content: prompt + '\n\nRéponds uniquement par l\'objet JSON demandé, sans texte autour.' }] }) });
-    if (!r.ok) throw new Error('API ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 160));
-    const d = await r.json();
-    return extraireJson(d.choices?.[0]?.message?.content);
+    let r = await appel(prompt, true);
+    if (r.status === 400 || r.status === 422) r = await appel(prompt, false);
+    if (!r.ok) throw new Error('API ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+    const d = await r.json().catch(() => null);
+    if (!d) throw new Error('le serveur n\'a pas renvoyé du JSON (mauvaise adresse ?)');
+    if (d.error) throw new Error('API : ' + (d.error.message || JSON.stringify(d.error)).slice(0, 200));
+    const msg = d.choices?.[0]?.message;
+    if (!msg) throw new Error('réponse inattendue : ' + JSON.stringify(d).slice(0, 160));
+    return extraireJson(texteMessage(msg.content));
   } };
 }
 function moteurRelais(adresse) {

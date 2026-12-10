@@ -45,7 +45,7 @@ export async function ecranReglagesIA() {
         test = `<span class="good">Ça marche !</span> « ${esc(String(v.phrase || JSON.stringify(v)).slice(0, 200))} »`;
       } catch (e) {
         const m = String(e?.message || e);
-        test = `<span class="bad">Échec :</span> ${esc(m.slice(0, 200))}` + (/fetch|NetworkError|Load failed/i.test(m) ? '<br><small class="muted">Le navigateur n\'a pas pu joindre l\'adresse : vérifie qu\'elle est juste, que le serveur tourne, et qu\'il autorise les appels depuis une page web (CORS, voir l\'aide ci-dessus).</small>' : '');
+        test = `<span class="bad">Échec :</span> ${esc(m.slice(0, 320))}` + (/fetch|NetworkError|Load failed/i.test(m) ? '<br><small class="muted">Le navigateur n\'a pas pu joindre l\'adresse : vérifie qu\'elle est juste, que le serveur tourne, et qu\'il autorise les appels depuis une page web (CORS, voir l\'aide ci-dessus).</small>' : '');
       }
       draw();
     });
