@@ -2,7 +2,7 @@
 
 // Les 3 clubs jouables sont aussi dans le championnat. Niveau = moyenne visée de l'effectif.
 export const CLUBS = [
-  { id: 'staubin', nom: 'FC Saint-Aubin', court: 'STA', c1: '#2f6a3a', c2: '#e8e2d0', niveau: 45, style: 'contre', maitrise: 35, je: 45 },
+  { id: 'staubin', nom: 'FC Saint-Aubin', court: 'STA', c1: '#2f6a3a', c2: '#e8e2d0', niveau: 46, style: 'contre', maitrise: 35, je: 45 },
   { id: 'montclar', nom: 'Olympique Montclar', court: 'OMO', c1: '#6a2a6a', c2: '#d8b040', niveau: 53, style: 'possession', maitrise: 40, je: 20 },
   { id: 'tilleuls', nom: 'AS Les Tilleuls', court: 'AST', c1: '#2a5a9a', c2: '#f0f0f0', niveau: 47, style: 'direct', maitrise: 30, je: 60 },
   { id: 'vernay', nom: 'US Vernay', court: 'USV', c1: '#c0392b', c2: '#ffffff', niveau: 50, style: 'pressing', maitrise: 50, je: 40, adapte: true },
