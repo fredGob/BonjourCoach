@@ -2,7 +2,7 @@
 import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
-import { echangeJoueur, personnalite } from './ia.js';
+import { echangeJoueur, reactionJoueur, personnalite } from './ia.js';
 import { civilite } from '../engine/coach.js';
 
 export function statutJoueur(G, j) {
@@ -21,7 +21,9 @@ export function infosJoueur(G, j) {
     temps_de_jeu: G.semaine === 0 ? 'aucun match officiel encore' : `${j.matchs} match(s) joué(s) sur ${G.semaine}, ${j.buts} but(s)${notes.length ? `, dernières notes ${notes.join(', ')}/10` : ''}`,
     statut: statutJoueur(G, j), caractere: p.caractere, metier: p.metier, age: p.age,
     souvenirs_avec_le_coach: (j.souv || []).length ? j.souv : 'aucune discussion marquante pour l\'instant',
-    deja_parle_cette_semaine: j.parle === G.semaine,
+    saison: G.semaine === 0 ? 'pas encore commencée' : `${j.matchs} match(s) sur ${G.semaine}, ${j.buts} but(s), ${j.sansJouer ? `sans jouer depuis ${j.sansJouer} match(s)` : 'a joué le dernier match'}${j.notes.length ? `, notes ${j.notes.slice(-5).join(', ')}/10` : ''}`,
+    promesse: j.promesse === G.semaine ? 'le coach lui a promis d\'être titulaire dimanche' : j.promesse != null && j.promesse >= 0 ? `le coach lui avait promis une place la semaine ${j.promesse + 1}` : 'aucune',
+    non_convoque: j.nonConvoque === G.semaine - 1 ? 'pas convoqué dimanche dernier' : j.nonConvoque >= 0 ? `déjà écarté du groupe la semaine ${j.nonConvoque + 1}` : 'jamais écarté',
     dernier_match: !j.dernier ? 'pas encore joué' : !j.dernier.joue ? (j.dernier.convoque ? 'resté sur le banc' : 'pas convoqué')
       : `${j.dernier.titulaire ? 'titulaire' : 'entré en jeu'}${j.dernier.buts ? `, ${j.dernier.buts} but(s)` : ''}${j.dernier.note != null ? `, note ${j.dernier.note}/10` : ''}`,
   };
@@ -34,7 +36,8 @@ export function situation(G, rng) {
     : ` Résultats récents : ${G.histo.slice(-3).map(x => `${x.score[0]}-${x.score[1]} contre ${x.adv}`).join(', ')}.`;
   const seance = G.moi.derniere ? ` Dernière séance : ${G.moi.derniere.theme} ${G.moi.derniere.intense ? ' (intense)' : ''}, ${G.moi.derniere.semaine === G.semaine ? 'cette semaine' : 'la semaine dernière'}.` : '';
   const co = G.coach && !G.coach.defaut ? ` Le coach : ${G.coach.prenom} ${G.coach.nom}, ${G.coach.age} ans, ${G.coach.genre === 'f' ? 'une femme' : 'un homme'} (les joueurs l'appellent « coach », le président et les adultes du club « ${civilite(G.coach)} »).` : '';
-  return co + debut + seance + ` ${club.nom}, ${sc.titre.toLowerCase()}. Objectif : ${sc.objectif} On est ${JOURS[G.jour].toLowerCase()}, semaine ${G.semaine + 1}/22, l'équipe est ${G.semaine ? `${r}e au classement` : 'avant la 1re journée'}.`
+  const act = S.activiteDuJour(G), semaineClub = ` Cette semaine au club : ${G.moi.seances} séance(s)${S.repasFait(G) ? ', un repas d\'équipe' : ''}${S.videoFaite(G) ? ', la vidéo de l\'adversaire' : ''}${act ? `. Aujourd'hui : ${S.ACTIVITES[act].toLowerCase()}` : ''}.`;
+  return co + debut + seance + semaineClub + ` ${club.nom}, ${sc.titre.toLowerCase()}. Objectif : ${sc.objectif} On est ${JOURS[G.jour].toLowerCase()}, semaine ${G.semaine + 1}/22, l'équipe est ${G.semaine ? `${r}e au classement` : 'avant la 1re journée'}.`
     + ` Dimanche : ${pm.dom ? 'réception de' : 'déplacement chez'} ${pm.club.nom} (${rumeur}).`;
 }
 // cas d'un joueur qui vient parler au coach
@@ -61,15 +64,30 @@ export function effetsPour(cas) {
   if (cas === 'initiative') return ['encourager', 'neutre', 'recadrer'];
   return ['encourager', 'recadrer', 'neutre'];
 }
-export function echange(G, j, canal, cas, rng) {
+// fil de la relation : derniers SMS échangés + discussions au vestiaire (souvenirs), pour que le joueur s'en souvienne
+const brut = t => String(t || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+export function filRelation(G, j) {
+  const f = G.tel?.fils?.[j.id], jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const sms = (f?.msgs || []).filter(m => !m.attente).slice(-10).map(m => `SMS ${jours[m.j]} sem. ${m.s + 1} — ${m.de === 'moi' ? 'le coach' : j.prenom} : ${brut(m.t)}`);
+  return [...(j.souv || []).map(x => 'Au vestiaire, ' + x), ...sms];
+}
+function ctxEchange(G, j, canal, rng) {
+  return { canal, joueur: infosJoueur(G, j), situation: situation(G, rng), fil: filRelation(G, j) };
+}
+export function echange(G, j, canal, cas, rng, { prioritaire = false } = {}) {
   const initiative = cas === 'initiative';
-  return echangeJoueur({ canal, joueur: infosJoueur(G, j), situation: situation(G, rng), cas: DESCRIPTION_CAS[cas] || DESCRIPTION_CAS.libre, effets: effetsPour(cas), initiative })
+  return echangeJoueur({ ...ctxEchange(G, j, canal, rng), cas: DESCRIPTION_CAS[cas] || DESCRIPTION_CAS.libre, effets: effetsPour(cas), initiative, prioritaire })
     .then(r => { if (r) r.options.sort(() => rng.next() - 0.5); return r; }); // ordre mélangé : la bonne réponse n'est pas toujours la première
+}
+// vraie réaction du joueur à la réponse choisie (2e appel)
+export function reaction(G, j, canal, replique, option, rng) {
+  return reactionJoueur({ ...ctxEchange(G, j, canal, rng), replique: brut(replique) }, option.t, option.effet);
 }
 // applique l'effet ; renvoie une petite phrase de bilan (ou '')
 // souvenir : ce que le coach a dit, pour que le joueur s'en souvienne aux prochaines discussions
-export function souvenir(G, j, texteCoach) {
-  j.souv = (j.souv || []).concat(`semaine ${G.semaine + 1} : le coach lui a dit « ${texteCoach} »`).slice(-3);
+export function souvenir(G, j, texteCoach, { joueur = '', reaction = '' } = {}) {
+  const t = `semaine ${G.semaine + 1} : ${joueur ? `${j.prenom} a dit « ${brut(joueur)} », ` : ''}le coach a répondu « ${brut(texteCoach)} »${reaction ? `, ${j.prenom} a réagi « ${brut(reaction)} »` : ''}`;
+  j.souv = (j.souv || []).concat(t).slice(-5);
 }
 export function appliquer(G, j, effet) {
   const avant = j.moral, deja = j.parle === G.semaine;

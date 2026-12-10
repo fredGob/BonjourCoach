@@ -95,21 +95,35 @@ async function trouverMoteur() {
   })();
   return essai;
 }
-// appel commun : renvoie un objet JSON validé, ou null (alors le jeu utilise les répliques écrites)
-async function demander(prompt, valider) {
-  if (!iaActive() || !navigator.onLine) return null;
-  if (Date.now() - dernierEchec < 60000) return null; // après un échec, on se tait une minute
-  const m = await trouverMoteur(); if (!m) return null;
-  try {
-    const v = await avant(m.json(prompt), m.delai || DELAI);
-    const ok = v && valider(v);
-    if (!ok) throw new Error('réponse IA invalide');
-    return ok;
-  } catch (e) {
-    console.warn('IA :', e?.code || e?.message || e);
-    if (e?.code === 'not_granted') setIaActive(false);
-    dernierEchec = Date.now(); return null;
-  }
+// L'IA est-elle branchée ? (un moteur répond présent) : alors le jeu n'utilise plus de réplique toute faite.
+export async function iaBranchee() { return !!(iaActive() && await trouverMoteur()); }
+// dernière erreur, pour l'afficher au joueur au lieu d'inventer une réponse
+export let derniereErreur = '';
+export function relancer() { dernierEchec = 0; }
+// les appels passent un par un (les API gratuites limitent souvent à 1 requête par seconde)
+let fileAppels = Promise.resolve();
+// appel commun : renvoie un objet JSON validé, ou null (derniereErreur dit pourquoi)
+async function demander(prompt, valider, { prioritaire = false } = {}) {
+  if (!iaActive()) { derniereErreur = 'IA désactivée'; return null; }
+  if (!navigator.onLine) { derniereErreur = 'pas de connexion'; return null; }
+  if (!prioritaire && Date.now() - dernierEchec < 60000) return null; // après un échec, la préparation en arrière-plan se tait une minute
+  const m = await trouverMoteur(); if (!m) { derniereErreur = 'aucune IA configurée'; return null; }
+  const go = async () => {
+    try {
+      const v = await avant(m.json(prompt), m.delai || DELAI);
+      if (v == null) throw new Error('l\'IA a mis trop de temps à répondre');
+      const ok = valider(v);
+      if (!ok) throw new Error('réponse de l\'IA incomplète');
+      derniereErreur = ''; return ok;
+    } catch (e) {
+      console.warn('IA :', e?.code || e?.message || e);
+      if (e?.code === 'not_granted') setIaActive(false);
+      derniereErreur = String(e?.message || e).slice(0, 200);
+      dernierEchec = Date.now(); return null;
+    }
+  };
+  const p = fileAppels.then(go, go); fileAppels = p.catch(() => null);
+  return p;
 }
 
 const propre = (t, max = 260) => typeof t === 'string' ? t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -117,32 +131,60 @@ const propre = (t, max = 260) => typeof t === 'string' ? t.replace(/[<>]/g, '').
 const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
 
 // ------------------------------------------------------------------ échange avec un joueur
-// ctx : { canal: 'sms'|'vestiaire', joueur:{...}, club, situation, cas, effets:[...], initiative:bool }
-// renvoie { replique, options:[{ t, effet, reaction }] } ou null
+// Deux appels (demande de Fred, 10/12) : 1) le message du joueur et 3 réponses possibles du coach ;
+// 2) après le choix du coach, la vraie réaction du joueur à ce qui a été dit. Rien n'est écrit d'avance.
+// ctx : { canal: 'sms'|'vestiaire', joueur:{...}, situation, fil:[lignes], cas, effets:[...], initiative:bool }
+const canalTxt = c => c === 'sms' ? 'messagerie sur téléphone (style SMS : phrases courtes, abréviations légères, un emoji de temps en temps, pas à chaque message)' : 'discussion de vive voix au vestiaire, avant l\'entraînement';
+const filTxt = fil => fil?.length ? `\nVos derniers échanges (du plus ancien au plus récent) :\n${fil.map(l => '- ' + l).join('\n')}\n` : '\nVous ne vous êtes encore jamais parlé en privé.\n';
+const contexteJoueur = ctx => `Situation : ${ctx.situation}
+Le joueur : ${JSON.stringify(ctx.joueur)}
+${filTxt(ctx.fil)}Canal : ${canalTxt(ctx.canal)}.`;
+const SENS = {
+  encourager: 'réponse chaleureuse ou rassurante, qui fait du bien au joueur',
+  promettre: 'le coach lui promet une place de titulaire dimanche',
+  recadrer: 'réponse ferme ou exigeante, qui le recadre',
+  neutre: 'réponse simple, pratique ou neutre',
+};
+// effet compris par le jeu à partir de ce que le coach a dit
+const EFFET_REACTION = {
+  encourager: 'le coach l\'a encouragé ou rassuré',
+  promettre: 'le coach lui a promis qu\'il serait titulaire dimanche',
+  recadrer: 'le coach l\'a recadré',
+  neutre: 'le coach a répondu simplement',
+};
 export async function echangeJoueur(ctx) {
   const effets = ctx.effets.filter(e => EFFETS[e]);
   const prompt = `${CADRE}
 
-Situation : ${ctx.situation}
-Le joueur : ${JSON.stringify(ctx.joueur)}
-Canal : ${ctx.canal === 'sms' ? 'messagerie sur téléphone (style SMS, abréviations légères et un emoji de temps en temps)' : 'discussion de vive voix au vestiaire'}.
-${ctx.initiative ? 'C\'est le coach qui engage la conversation : "replique" doit être une chaîne vide.' : `Le joueur parle en premier ; son message correspond à ce cas : ${ctx.cas}.`}
+${contexteJoueur(ctx)}
+${ctx.initiative ? 'C\'est le coach qui engage la conversation : "replique" doit être une chaîne vide, et les 3 réponses sont des messages d\'ouverture du coach, adaptés à ce qui se passe pour ce joueur en ce moment.' : `Le joueur ${ctx.fil?.length ? 'reprend la conversation' : 'écrit au coach'} ; son message correspond à ce cas : ${ctx.cas}. Il tient compte de vos échanges passés s'il y en a.`}
 
-Propose ${effets.length} réponses possibles du coach (une par effet, dans cet ordre) :
-${effets.map(e => `- ${e} : ${EFFETS[e]}`).join('\n')}
-Pour chaque réponse, écris aussi la réaction du joueur, cohérente avec son caractère et l'effet.
+Écris ensuite 3 réponses possibles du coach, naturelles et vraiment différentes les unes des autres (ton, contenu), comme un vrai coach de district les dirait : pas de formule toute faite, pas de langue de bois. Elles répondent précisément à ce que dit le joueur.
+Classe chaque réponse dans une de ces catégories (le jeu en tire l'effet) : ${effets.map(e => `"${e}" (${SENS[e]})`).join(', ')}. Au moins deux catégories différentes.
 
-Réponds uniquement en JSON : {"replique": "message du joueur (1 ou 2 phrases)", "options": [{"effet": "…", "t": "réponse du coach (1 phrase)", "reaction": "réaction du joueur (1 phrase)"}]}`;
+Réponds uniquement en JSON : {"replique": "message du joueur (1 à 3 phrases)", "options": [{"t": "réponse du coach (1 ou 2 phrases)", "effet": "catégorie"}]}`;
   return demander(prompt, v => {
     if (!v || !Array.isArray(v.options)) return null;
-    const options = v.options.map(o => ({ effet: o?.effet, t: propre(o?.t, 160), reaction: propre(o?.reaction, 200) }))
-      .filter(o => effets.includes(o.effet) && o.t && o.reaction);
-    const vus = new Set(); const uniques = options.filter(o => !vus.has(o.effet) && vus.add(o.effet));
-    if (uniques.length < Math.min(2, effets.length)) return null;
-    const replique = propre(v.replique);
+    const options = v.options.map(o => ({ effet: effets.includes(o?.effet) ? o.effet : 'neutre', t: propre(o?.t, 200) })).filter(o => o.t).slice(0, 3);
+    if (options.length < 2) return null;
+    const replique = propre(v.replique, 320);
     if (!ctx.initiative && !replique) return null;
-    return { replique, options: uniques };
-  });
+    return { replique, options };
+  }, { prioritaire: ctx.prioritaire });
+}
+// réaction du joueur à la réponse choisie par le coach ; renvoie 1 ou 2 messages, ou null (derniereErreur dit pourquoi)
+export async function reactionJoueur(ctx, coach, effet) {
+  const prompt = `${CADRE}
+
+${contexteJoueur(ctx)}
+${ctx.replique ? `Le joueur vient de dire : « ${ctx.replique} »\n` : ''}Le coach lui répond : « ${coach} » (${EFFET_REACTION[effet] || EFFET_REACTION.neutre}).
+
+Écris la réaction du joueur, à chaud, avec sa personnalité, son état du moment et votre passé commun. Il peut être touché, vexé, rassuré, blagueur, sec… selon ce qu'a dit le coach et son caractère. Ne répète pas la phrase du coach.
+Réponds uniquement en JSON : {"reaction": ["1er message", "2e message facultatif"]} (1 ou 2 messages courts).`;
+  return demander(prompt, v => {
+    const l = (Array.isArray(v?.reaction) ? v.reaction : [v?.reaction]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
+    return l.length ? l : null;
+  }, { prioritaire: true });
 }
 
 // ------------------------------------------------------------------ réplique d'un membre du staff (sans choix)

@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne. Réseau d'abord (toujours la dernière version en ligne), cache si hors ligne.
-const VERSION = 'bonjour-coach-0.18.3';
+const VERSION = 'bonjour-coach-0.19';
 const FICHIERS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/ctx.js', './js/data.js', './js/save.js', './js/audio.js',

@@ -20,7 +20,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.18.3';
+export const VERSION = '0.19';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -203,14 +203,22 @@ async function parlerJoueur(jid) {
     return say([esc(r.pick(saluts))], nom);
   }
   const fiche = `<small class="muted">${j.poste} · niveau ${j.niveau} · forme ${Math.round(j.forme)} % · moral ${MORAL[j.moral].toLowerCase()}</small><br>`;
-  // l'IA écrit le dialogue si elle répond, sinon la banque de répliques ; le coach choisit sa réponse, le jeu applique l'effet
-  const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r));
+  // l'IA écrit ce que dit le joueur et 3 réponses possibles ; après ton choix, un 2e appel écrit sa vraie réaction.
+  // Si une IA est branchée, aucune réplique toute faite : en cas d'échec, on le dit (et on pourra réessayer).
+  const branchee = await IA.iaBranchee();
+  const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r, { prioritaire: true }));
+  if (!iaRep && branchee) return say([`${esc(j.prenom)} hésite, puis repart se changer.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}. Reviens lui parler pour réessayer.</small>`]);
   const ia = iaRep || Banque.sceneJoueur(G, j, 'vestiaire', r), marque = iaRep ? ' ✦' : '';
   await say([fiche + esc(ia.replique)], nom + marque);
   const i = await choice(`Répondre à ${esc(j.prenom)}`, ia.options.map(o => ({ t: esc(o.t) })));
-  const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t);
+  const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet);
   S.compterDiscussion(G); j.parle = G.semaine; M.majHud();
-  await say([esc(o.reaction)], nom + marque);
+  if (iaRep) {
+    // un temps de réflexion, même si l'IA est rapide
+    const reac = await enAttente(nom, Promise.all([Parole.reaction(G, j, 'vestiaire', ia.replique, o, r), wait(1000)]).then(([x]) => x));
+    Parole.souvenir(G, j, o.t, { joueur: ia.replique, reaction: reac ? reac.join(' ') : '' });
+    await say(reac ? reac.map(esc) : [`${esc(j.prenom)} hoche la tête sans rien dire.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}.</small>`], reac ? nom + marque : nom);
+  } else { Parole.souvenir(G, j, o.t); await say([esc(o.reaction)], nom); }
   if (bilan) await say(bilan);
   persist();
 }
@@ -246,7 +254,7 @@ async function finJournee(sansConfirmer = false, jusquauMatch = false) {
   if (G.jour >= 6) return dimanche();
   W.placer(W.DEPART.x, W.DEPART.y, 'up'); const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
   await narrate(`${JOURS[G.jour]}. Tu arrives au complexe. Une activité aujourd'hui${S.peutSeance(G) ? '' : ' (plus de séance possible cette semaine)'}.`);
-  Tel.notifier(nb);
+  Tel.notifier(nb); Tel.preparer(C.G);
 }
 
 async function dimanche() {
@@ -262,7 +270,7 @@ async function dimanche() {
   if (v.fin) return finSaison(v);
   const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
   await narrate([`${d > 0 ? 'Victoire' : d < 0 ? 'Défaite' : 'Match nul'} ${m.score[k]}-${m.score[1 - k]}. Vous êtes ${r === 1 ? 'premiers' : r + 'es'} au classement${r < rangAvant ? ' (en progrès)' : r > rangAvant ? ' (en recul)' : ''}.`, `Lundi, semaine ${G.semaine + 1}. Nouvelle semaine au complexe.`]);
-  Tel.notifier(nb);
+  Tel.notifier(nb); Tel.preparer(C.G);
 }
 
 async function finSaison(v) {
@@ -378,7 +386,7 @@ async function startGame(g, fresh = false) {
         'Important : une journée ne passe pas toute seule. Quand tu as fini ce que tu voulais faire, touche « Finir la journée » en bas de l\'écran. On passe alors au jour suivant.',
         'Une séance par jour au maximum, et une action de bureau (vidéo ou président). Le dimanche, c\'est match !',
       ], ADJOINT.nom);
-      const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb);
+      const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb); Tel.preparer(C.G);
     } finally { C.busy = false; }
   }
 }

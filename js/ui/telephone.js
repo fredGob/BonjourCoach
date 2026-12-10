@@ -9,7 +9,8 @@ import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
 import * as Parole from '../ia/parole.js';
-import { iaActive, repliqueStaff } from '../ia/ia.js';
+import { iaActive, repliqueStaff, iaBranchee, relancer } from '../ia/ia.js';
+import * as IA from '../ia/ia.js';
 import { sceneJoueur } from '../ia/banque.js';
 import { civilite, portraitImg } from './coach.js';
 
@@ -144,7 +145,24 @@ function avatar(f, club) {
   const c = f.type === 'groupe' ? club.c1 : f.id === 'momo' ? '#3a3a3a' : f.id === 'president' ? '#6a5a48' : '#4a6a8a';
   return `<span class="tav" style="background:${c}">${f.type === 'groupe' ? '⚽' : esc(initiales(f.nom))}</span>`;
 }
-export function ouvrir() { vue = null; liste(); }
+export function ouvrir() { vue = null; liste(); majBranchee(); }
+// une IA est-elle branchée ? Si oui, aucune réplique toute faite : tout ce que disent les joueurs vient de l'IA
+let branchee = false;
+function majBranchee() {
+  return iaBranchee().then(v => { const ch = v !== branchee; branchee = v; if (ch && vue && vue !== 'liste' && vue !== 'contacts' && C.G?.tel?.fils[vue]) conversation(vue); return v; });
+}
+// préparation en arrière-plan (début de journée) : les messages des joueurs sont écrits avant que le coach ouvre le téléphone
+export function preparer(G) {
+  majBranchee().then(v => {
+    if (!v || !G.tel) return;
+    const club = S.monClub(G);
+    for (const f of Object.values(G.tel.fils)) {
+      if (f.type === 'staff') { lancerIAStaff(G, f); continue; }
+      if (f.type !== 'joueur' || !f.msgs[f.msgs.length - 1]?.attente) continue;
+      const j = club.joueurs.find(x => x.id === f.jid); if (j) lancerIA(G, f, j, false);
+    }
+  });
+}
 
 function liste() {
   const G = C.G, club = S.monClub(G);
@@ -167,28 +185,48 @@ function contacts() {
   p.querySelectorAll('[data-j]').forEach(el => tap(el, () => { sfx.menu(); const j = club.joueurs.find(x => x.id === el.dataset.j); conversation(filJoueur(G, j).id); }));
 }
 
-// l'IA écrit le message du joueur et les réponses possibles du coach (une seule fois par message)
-let iaEnCours = null;
-function lancerIA(G, f, j) {
+// 1er appel : l'IA écrit le message du joueur et 3 réponses possibles du coach (une seule fois par message)
+const enCours = new Set(); // conversations dont l'IA est en train d'écrire
+function lancerIA(G, f, j, prioritaire = true) {
   const m = f.msgs[f.msgs.length - 1], cas = m?.attente || (f.rep ? null : 'initiative');
-  if (!cas || iaEnCours === f.id || !iaActive() || f.iaEchec === tampon(G)) return false;
+  if (!cas || enCours.has(f.id) || !iaActive()) return false;
+  if (!prioritaire && f.iaErreur?.jour === tampon(G)) return false;
   if (cas === 'initiative' && j.parle === G.semaine) return false;
-  iaEnCours = f.id;
-  Parole.echange(G, j, 'sms', cas, C.rng).then(r => {
-    if (r) { if (cas !== 'initiative') { m.t = esc(r.replique); m.ia = true; } f.ia = { jour: tampon(G), options: r.options, ia: true }; }
-    else { f.iaEchec = tampon(G); if (cas === 'initiative') f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options }; }
-    if (m) delete m.attente;
-  }).finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
+  enCours.add(f.id);
+  Parole.echange(G, j, 'sms', cas, C.rng, { prioritaire }).then(r => {
+    if (r) {
+      if (cas !== 'initiative') { m.t = esc(r.replique); m.ia = true; delete m.attente; }
+      f.ia = { jour: tampon(G), options: r.options, ia: true, replique: cas !== 'initiative' ? r.replique : '' }; f.iaErreur = null;
+    } else if (branchee) { if (prioritaire) f.iaErreur = { jour: tampon(G), msg: IA.derniereErreur || 'pas de réponse' }; }
+    else { // pas d'IA : les répliques écrites
+      if (m) delete m.attente;
+      if (cas === 'initiative') f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
+    }
+  }).finally(() => { enCours.delete(f.id); persistFn(); if (vue === f.id) conversation(f.id); });
   return true;
+}
+// 2e appel : la vraie réaction du joueur à la réponse choisie (rien n'est écrit d'avance)
+let reacEnCours = null;
+function lancerReaction(G, f, j) {
+  if (!f.reac || reacEnCours === f.id) return;
+  reacEnCours = f.id; const t0 = Date.now(), R = f.reac;
+  Parole.reaction(G, j, 'sms', R.replique, R, C.rng).then(async l => {
+    await new Promise(r => setTimeout(r, Math.max(0, 1200 - (Date.now() - t0)))); // le temps de taper
+    if (l) {
+      for (const x of l) poster(G, f, 'eux', esc(x), { lu: vue === f.id }).ia = true;
+      Parole.souvenir(G, j, R.t, { joueur: R.replique, reaction: l.join(' ') });
+      f.reac = null; f.reacErreur = null; sfx.menu();
+    } else f.reacErreur = IA.derniereErreur || 'pas de réponse';
+  }).finally(() => { reacEnCours = null; persistFn(true); majBadge(); if (vue === f.id) conversation(f.id); });
 }
 
 // l'IA réécrit les messages du staff (Momo, président) à l'ouverture de la conversation ; sinon le texte écrit reste
 function lancerIAStaff(G, f) {
   const m = [...f.msgs].reverse().find(x => x.staff);
-  if (!m || m.staffFait || iaEnCours === f.id || !iaActive()) return false;
-  iaEnCours = f.id; m.staffFait = true;
+  if (!m || m.staffFait || enCours.has(f.id) || !iaActive()) return false;
+  enCours.add(f.id); m.staffFait = true; m.staffAttente = true;
   repliqueStaff(f.id, m.staff.perso, Parole.situation(G, C.rng), m.staff.consigne).then(l => { if (l) { m.t = esc(l.join(' ')); m.ia = true; } })
-    .finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
+    .finally(() => { delete m.staffAttente; enCours.delete(f.id); persistFn(); if (vue === f.id) conversation(f.id); });
   return true;
 }
 
@@ -197,28 +235,40 @@ function conversation(id) {
   if (f.type === 'staff') lancerIAStaff(G, f);
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
+  if (j && f.reac && !f.reacErreur) lancerReaction(G, f, j);
+  if (j && f.ia && !f.ia.ia && branchee) f.ia = null; // IA branchée : pas de réponses toutes faites
   const enAttente = f.msgs[f.msgs.length - 1]?.attente, optionsDuJour = f.ia && f.ia.jour === tampon(G);
-  let ecrit = j && (enAttente || (!optionsDuJour && S.peutDiscuter(G) && j.parle !== G.semaine)) && (iaEnCours === f.id || lancerIA(G, f, j));
+  const erreurIA = j && branchee && f.iaErreur?.jour === tampon(G) ? f.iaErreur.msg : null;
+  let ecrit = !f.reac && !erreurIA && j && (enAttente || (!optionsDuJour && S.peutDiscuter(G) && j.parle !== G.semaine)) && (enCours.has(f.id) || lancerIA(G, f, j));
   // sans IA : options de la banque (message du matin) ou ouverture par le coach
-  if (j && !ecrit && enAttente) delete f.msgs[f.msgs.length - 1].attente;
-  if (j && !ecrit && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep && S.peutDiscuter(G)) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
+  if (j && !ecrit && enAttente && !branchee) delete f.msgs[f.msgs.length - 1].attente;
+  if (j && !ecrit && !branchee && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep && S.peutDiscuter(G)) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
   let reps = reponses(G, f);
-  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), ia: !!f.ia.ia, effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
-  if (ecrit) reps = [];
+  if (j && branchee) reps = [];
+  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), ia: !!f.ia.ia, effet: () => {
+    const bilan = Parole.appliquer(G, j, o.effet); if (bilan) setTimeout(() => toast(bilan, 2500), 300);
+    if (f.ia.ia) { f.reac = { t: o.t, effet: o.effet, replique: f.ia.replique || '' }; f.reacErreur = null; f.ia = null; return 'reaction'; }
+    Parole.souvenir(G, j, o.t); f.ia = null; return esc(o.reaction);
+  } }));
+  if (ecrit || f.reac || erreurIA) reps = [];
   // déjà parlé cette semaine, ou quota de discussions atteint : une simple réponse, sans effet
   else if (j && reps.length && (j.parle === G.semaine || !S.peutDiscuter(G)))
     reps = [{ t: 'On en reparle la semaine prochaine 👍', quota: true, note: j.parle === G.semaine ? 'Vous vous êtes déjà parlé cette semaine.' : `Tes ${S.NB_DISCUSSIONS} discussions de la semaine sont faites.`, effet: () => { f.ia = null; return 'Ça marche coach 👍'; } }];
+  const tape = j && (f.reac && !f.reacErreur || (ecrit && enAttente));
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
-    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}${m.ia ? '<i class="bia" title="Écrit par l\'IA">✦</i>' : ''}</div>`;
-  }).join('') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
+    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${(m.attente && (ecrit || branchee)) || m.staffAttente ? '<span class="ecrit">…</span>' : m.t}${m.ia ? '<i class="bia" title="Écrit par l\'IA">✦</i>' : ''}</div>`;
+  }).join('') + (tape && !enAttente ? '<div class="bul eux"><span class="ecrit">…</span></div>' : '') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
+  const erreur = f.reacErreur || erreurIA;
   const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b>${j ? '<button class="btn small tfiche" id="tFiche">Fiche</button>' : ''}</div>
     <div class="tmsgs" id="tMsgs">${bulles}</div>
-    <div class="treps">${reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${ecrit ? (f.msgs[f.msgs.length - 1]?.attente ? `${esc(j.prenom)} écrit…` : 'Tu réfléchis à ce que tu vas lui écrire…') : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
+    <div class="treps">${erreur ? `<p class="muted">L'IA n'a pas répondu : ${esc(erreur)}</p><button class="trep" id="tRetry">↻ Réessayer</button>` : reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${tape ? `${esc(j.prenom)} écrit…` : ecrit ? 'Tu réfléchis à ce que tu vas lui écrire…' : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
   vue = id;
   const box = p.querySelector('#tMsgs'); box.scrollTop = box.scrollHeight;
   const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(j.id));
   tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
+  const rt = p.querySelector('#tRetry');
+  if (rt) tap(rt, () => { sfx.menu(); relancer(); f.reacErreur = null; f.iaErreur = null; conversation(id); });
   p.querySelectorAll('[data-r]').forEach(el => tap(el, () => {
     const r = reps[+el.dataset.r]; sfx.menu();
     poster(G, f, 'moi', esc(r.t));
@@ -228,7 +278,7 @@ function conversation(id) {
     if (rep === 'groupe') {
       const qui = club.joueurs.slice().sort(() => Math.random() - 0.5).slice(0, 3);
       qui.forEach((j, i) => poster(G, f, j.prenom, ['🔥🔥', 'On est là coach 💪', 'Allez les gars !!', '👏👏', 'Présent !'][(i + G.semaine) % 5], { lu: true }));
-    } else if (rep) { const mr = poster(G, f, 'eux', rep, { lu: true }); if (r.ia) mr.ia = true; }
+    } else if (rep && rep !== 'reaction') { const mr = poster(G, f, 'eux', rep, { lu: true }); if (r.ia) mr.ia = true; }
     persistFn(true); document.dispatchEvent(new Event('majhud'));
     conversation(id);
   }));
