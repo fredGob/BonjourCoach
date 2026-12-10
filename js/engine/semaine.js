@@ -49,14 +49,21 @@ export function prochainMatch(G, semaine = G.semaine) {
 }
 
 // ------------------------------------------------------------------ séances
+// Séances à thème (validé par Fred, 10/12) : chaque thème fait progresser plusieurs styles, avec des poids.
+// Le match d'entraînement fait un peu tout et soude le groupe, mais il coûte beaucoup de forme.
+// Plus de mini-jeu (supprimés pour l'instant) : une séance vaut une séance « standard ».
 export const THEMES = {
-  possession: { nom: 'Possession', jeu: 'toro', style: 'possession' },
-  pressing: { nom: 'Pressing haut', jeu: 'chasse', style: 'pressing' },
-  bloc: { nom: 'Bloc bas', jeu: 'chasse', style: 'bloc' },
-  contre: { nom: 'Contre-attaque', jeu: 'toro', style: 'contre', rapide: true },
-  direct: { nom: 'Jeu direct', jeu: 'toro', style: 'direct', rapide: true },
-  equipe: { nom: 'Jeu d\'équipe', jeu: 'toro', style: null },
+  circulation: { nom: 'Circulation du ballon', poids: { possession: 0.6, contre: 0.3, direct: 0.1 }, forme: 10, je: 1.5 },
+  defense: { nom: 'Défense en équipe', poids: { bloc: 0.6, pressing: 0.25, contre: 0.15 }, forme: 10, je: 1.5 },
+  but: { nom: 'Devant le but', poids: { direct: 0.5, contre: 0.3, possession: 0.2 }, forme: 8, je: 1.5 },
+  transitions: { nom: 'Transitions rapides', poids: { contre: 0.6, direct: 0.25, pressing: 0.15 }, forme: 12, je: 1.5 },
+  pressing: { nom: 'Pressing et récupération', poids: { pressing: 0.6, contre: 0.25, bloc: 0.15 }, forme: 14, je: 1.5 },
+  match: { nom: 'Match d\'entraînement', poids: { possession: 0.2, bloc: 0.2, direct: 0.2, contre: 0.2, pressing: 0.2 }, forme: 20, je: 4, xp: 8 },
 };
+// anciens noms de thème (outils d'équilibrage, vieilles sauvegardes) : le thème qui travaille le plus ce style
+export const THEME_DU_STYLE = { possession: 'circulation', bloc: 'defense', direct: 'but', contre: 'transitions', pressing: 'pressing', equipe: 'match' };
+export const MAITRISE_SEANCE = 6.4;   // points de maîtrise répartis par séance (même total qu'avant)
+export const INTENSE = { gain: 1.5, forme: 1.8 };
 export function peutSeance(G) { return journeeLibre(G) && G.moi.seances < NB_SEANCES; }
 
 // ------------------------------------------------------------------ une activité par jour
@@ -87,21 +94,21 @@ export function repos(G) {
   prendreJournee(G, 'repos');
 }
 
-// etoiles : 0..3, intense : bool. Renvoie le détail des gains.
-export function faireSeance(G, theme, etoiles, intense) {
-  const club = monClub(G), T = THEMES[theme], k = intense ? 1.5 : 1, sc = scenario(G);
-  const res = { theme, etoiles, intense, maitrise: 0, je: 0, montees: [] };
-  if (T.style) {
-    const avant = club.maitrise[T.style];
-    club.maitrise[T.style] = gagnerMaitrise(avant, (3 + 1.7 * etoiles) * k);
-    res.maitrise = club.maitrise[T.style] - avant;
+// intense : gains ×1,5, forme ×1,8. Renvoie le détail des gains.
+export function faireSeance(G, theme, intense = false) {
+  if (!THEMES[theme]) theme = THEME_DU_STYLE[theme] || 'match';
+  const club = monClub(G), T = THEMES[theme], k = intense ? INTENSE.gain : 1, sc = scenario(G);
+  const res = { theme, intense, maitrises: {}, je: 0, cout: 0, montees: [] };
+  for (const [style, p] of Object.entries(T.poids)) {
+    const avant = club.maitrise[style];
+    club.maitrise[style] = gagnerMaitrise(avant, MAITRISE_SEANCE * p * k);
+    res.maitrises[style] = club.maitrise[style] - avant;
   }
-  const gainJe = (theme === 'equipe' ? 2 + 1.4 * etoiles : 0.5 + 0.5 * etoiles) * k;
-  const avantJe = club.je; club.je = Math.min(100, club.je + gainJe * (1 - club.je / 130)); res.je = club.je - avantJe;
-  const cout = (intense ? 18 : 10) * (sc.fatigue || 1);
+  const avantJe = club.je; club.je = Math.min(100, club.je + T.je * k * (1 - club.je / 130)); res.je = club.je - avantJe;
+  res.cout = Math.round(T.forme * (intense ? INTENSE.forme : 1) * (sc.fatigue || 1));
   for (const j of club.joueurs) {
-    j.forme = Math.max(5, j.forme - cout);
-    const m = gagnerXp(j, Math.round((2 + 2 * etoiles) * k));
+    j.forme = Math.max(5, j.forme - res.cout);
+    const m = gagnerXp(j, Math.round((T.xp || 6) * k));
     if (m) res.montees.push({ id: j.id, nom: j.prenom + ' ' + j.nom, niveau: j.niveau });
   }
   G.moi.seances++; G.moi.seanceJour = true; prendreJournee(G, 'seance');

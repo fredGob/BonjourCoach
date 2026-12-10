@@ -11,7 +11,7 @@ test('une seule activité par jour, remise à zéro le lendemain', () => {
   assert.ok(!S.peutSeance(G) && !S.journeeLibre(G));
   S.finJournee(G);
   assert.ok(S.peutSeance(G));
-  S.faireSeance(G, 'equipe', 2, false);
+  S.faireSeance(G, 'match', false);
   assert.ok(!S.journeeLibre(G));
 });
 test('repas : moral +1 et jeu d\'équipe +2 ; repos : forme', () => {

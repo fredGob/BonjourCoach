@@ -33,7 +33,7 @@ test('progression individuelle plafonnée à +3 sur la saison', () => {
 test('pas plus de 3 séances par semaine', () => {
   const G = W.nouvellePartie(1, 'staubin', 1);
   let n = 0;
-  for (let d = 0; d < 6; d++) { if (W.peutSeance(G)) { W.faireSeance(G, 'possession', 2, false); n++; } W.finJournee(G); }
+  for (let d = 0; d < 6; d++) { if (W.peutSeance(G)) { W.faireSeance(G, 'circulation', false); n++; } W.finJournee(G); }
   assert.equal(n, 3);
 });
 test('une saison complète se joue jusqu\'au bout', () => {

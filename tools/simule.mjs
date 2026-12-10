@@ -17,7 +17,7 @@ for (let s = 0; s < +N; s++) {
     if (strat === 'hasard') style = rng.pick(CYCLE);
     // séances : on travaille le style choisi (ou le jeu d'équipe une fois)
     for (let d = 0; d < 6; d++) {
-      if (d % 2 === 1 && W.peutSeance(G)) W.faireSeance(G, d === 5 ? 'equipe' : style, +et, false);
+      if (d % 2 === 1 && W.peutSeance(G)) W.faireSeance(G, d === 5 ? 'equipe' : style, false);
       W.finJournee(G);
     }
     G.moi.style = style; G.moi.curseurs = { ...STYLES[style].ideal };
@@ -32,7 +32,7 @@ const moy = places.reduce((a, b) => a + b, 0) / places.length;
 const pct = n => Math.round(100 * places.filter(p => p <= n).length / places.length) + ' %';
 console.log(`${club} / ${strat} / ${et}★ : place moyenne ${moy.toFixed(1)}, titre ${pct(1)}, top 2 ${pct(2)}, top 4 ${pct(4)} · buts/match ${(buts.reduce((a, b) => a + b, 0) / buts.length).toFixed(2)}, 0-0 ${Math.round(100 * nuls00 / buts.length)} %`);
 if (process.env.DBG) {
-  const G = W.nouvellePartie(1, club, 5); for (let d = 0; d < 6; d++) { if (d % 2) W.faireSeance(G, 'equipe', 2, false); W.finJournee(G); }
+  const G = W.nouvellePartie(1, club, 5); for (let d = 0; d < 6; d++) { if (d % 2) W.faireSeance(G, 'equipe', false); W.finJournee(G); }
   const me = W.monClub(G); console.log('forme moy', me.joueurs.reduce((s, j) => s + j.forme, 0) / me.joueurs.length, 'je', me.je);
   console.log(G.S.clubs.map(c => c.court + ':' + Math.round(c.joueurs.reduce((s, j) => s + j.niveau, 0) / c.joueurs.length)).join(' '));
 }

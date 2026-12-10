@@ -9,7 +9,6 @@ import * as Parole from './ia/parole.js';
 import * as Banque from './ia/banque.js';
 import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
-import { jouerMiniJeu } from './ui/training.js';
 import * as Tel from './ui/telephone.js';
 import { jourDeMatch, matchRapide } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
@@ -21,7 +20,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.17.1';
+export const VERSION = '0.18';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -128,19 +127,18 @@ async function seance() {
   }
   if (!reste) return say(`On a fait nos ${S.NB_SEANCES} séances de la semaine. Les gars ont un boulot à côté, coach !`, ADJOINT.nom);
   const themes = Object.entries(S.THEMES);
-  const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: T.style ? `Maîtrise ${Math.round(club.maitrise[T.style])}/100 · mini-jeu ${T.jeu === 'toro' ? (T.rapide ? 'Toro rapide' : 'Toro') : 'Chasse au ballon'}` : `Collectif ${Math.round(club.je)}/100 · mini-jeu Toro` })).concat([{ t: 'Annuler' }]),
+  const pct = T => Object.entries(T.poids).sort((a, b) => b[1] - a[1]).map(([st, p]) => `${STYLES[st].nom} ${Math.round(p * 100)} %`).join(' · ');
+  const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: `${k === 'match' ? 'Un peu de tout' : pct(T)} · forme −${T.forme}${k === 'match' ? ' · gros gain de jeu d\'équipe' : ''}` })).concat([{ t: 'Annuler' }]),
     { intro: `<p class="muted">Séance ${G.moi.seances + 1}/${S.NB_SEANCES} de la semaine. Forme moyenne : <b>${formeMoy} %</b>.</p>` });
   if (i >= themes.length) return;
   const [theme, T] = themes[i];
-  const intense = (await choice('Intensité', [{ t: 'Normale', sub: '−10 de forme pour tout le groupe.' }, { t: 'Intense', sub: `−18 de forme, gains ×1,5.${formeMoy < 70 ? ' Attention, le groupe est déjà fatigué.' : ''}` }])) === 1;
-  const mode = await choice('Qui dirige ?', [{ t: 'Je dirige la séance', sub: 'Mini-jeu de 30 secondes : 0 à 3 étoiles.' }, { t: 'Momo dirige', sub: 'Séance standard, 2 étoiles d\'office.' }]);
-  const etoiles = mode === 0 ? await jouerMiniJeu(theme, T, club) : 2;
-  const r = S.faireSeance(G, theme, etoiles, intense);
-  G.moi.derniere = { theme: T.nom, etoiles, intense, semaine: G.semaine };
+  const intense = (await choice('Intensité', [{ t: 'Normale', sub: `−${T.forme} de forme pour tout le groupe.` }, { t: 'Intense', sub: `−${Math.round(T.forme * S.INTENSE.forme)} de forme, gains ×1,5.${formeMoy < 70 ? ' Attention, le groupe est déjà fatigué.' : ''}` }])) === 1;
+  const r = S.faireSeance(G, theme, intense);
+  G.moi.derniere = { theme: T.nom, intense, semaine: G.semaine };
   persist(true); M.majHud();
   await say([
-    `${'★'.repeat(etoiles)}${'☆'.repeat(3 - etoiles)} Séance ${T.nom.toLowerCase()} terminée.`,
-    (r.maitrise ? `Maîtrise ${STYLES[T.style].nom} <b>+${r.maitrise.toFixed(1)}</b> (${Math.round(club.maitrise[T.style])}/100). ` : '') + `Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
+    `Séance ${T.nom.toLowerCase()}${intense ? ' (intense)' : ''} terminée. Forme −${r.cout} pour tout le groupe.`,
+    'Maîtrise : ' + Object.entries(r.maitrises).sort((a, b) => b[1] - a[1]).map(([st, g]) => `${STYLES[st].nom} <b>+${g.toFixed(1)}</b> (${Math.round(club.maitrise[st])})`).join(', ') + `. Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
     ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
   ], ADJOINT.nom);
   await astuceJour(G);
