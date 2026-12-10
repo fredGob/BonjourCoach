@@ -94,11 +94,15 @@ export function repos(G) {
   prendreJournee(G, 'repos');
 }
 
+// étoiles (0 à 3) : la qualité de la séance (adjoint 1,5 ; carte tirée 0-3 ; quiz : 1 par bonne réponse).
+// Elles multiplient les gains : 0 ★ ×0,5 · 1,5 ★ ×1 · 3 ★ ×1,5. La perte de forme ne change pas.
+export const multEtoiles = e => 0.5 + e / 3;
+export const ETOILES_ADJOINT = 1.5;
 // intense : gains ×1,5, forme ×1,8. Renvoie le détail des gains.
-export function faireSeance(G, theme, intense = false) {
+export function faireSeance(G, theme, intense = false, etoiles = ETOILES_ADJOINT) {
   if (!THEMES[theme]) theme = THEME_DU_STYLE[theme] || 'match';
-  const club = monClub(G), T = THEMES[theme], k = intense ? INTENSE.gain : 1, sc = scenario(G);
-  const res = { theme, intense, maitrises: {}, je: 0, cout: 0, montees: [] };
+  const club = monClub(G), T = THEMES[theme], k = (intense ? INTENSE.gain : 1) * multEtoiles(etoiles), sc = scenario(G);
+  const res = { theme, intense, etoiles, maitrises: {}, je: 0, cout: 0, montees: [] };
   for (const [style, p] of Object.entries(T.poids)) {
     const avant = club.maitrise[style];
     club.maitrise[style] = gagnerMaitrise(avant, MAITRISE_SEANCE * p * k);

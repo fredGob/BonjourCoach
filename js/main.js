@@ -19,8 +19,9 @@ import { animeScene } from './ui/titre.js';
 import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
+import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.19.2';
+export const VERSION = '0.20';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -133,15 +134,50 @@ async function seance() {
   if (i >= themes.length) return;
   const [theme, T] = themes[i];
   const intense = (await choice('Intensité', [{ t: 'Normale', sub: `−${T.forme} de forme pour tout le groupe.` }, { t: 'Intense', sub: `−${Math.round(T.forme * S.INTENSE.forme)} de forme, gains ×1,5.${formeMoy < 70 ? ' Attention, le groupe est déjà fatigué.' : ''}` }])) === 1;
-  const r = S.faireSeance(G, theme, intense);
-  G.moi.derniere = { theme: T.nom, intense, semaine: G.semaine };
+  const etoiles = await deroulementSeance(G);
+  const r = S.faireSeance(G, theme, intense, etoiles);
+  G.moi.derniere = { theme: T.nom, intense, etoiles, semaine: G.semaine };
   persist(true); M.majHud();
   await say([
-    `Séance ${T.nom.toLowerCase()}${intense ? ' (intense)' : ''} terminée. Forme −${r.cout} pour tout le groupe.`,
+    `${etoilesTxt(etoiles)} Séance ${T.nom.toLowerCase()}${intense ? ' (intense)' : ''} terminée. Gains ×${S.multEtoiles(etoiles).toFixed(2).replace('.', ',')}, forme −${r.cout} pour tout le groupe.`,
     'Maîtrise : ' + Object.entries(r.maitrises).sort((a, b) => b[1] - a[1]).map(([st, g]) => `${STYLES[st].nom} <b>+${g.toFixed(1)}</b> (${Math.round(club.maitrise[st])})`).join(', ') + `. Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
     ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
   ], ADJOINT.nom);
   await astuceJour(G);
+}
+
+// Comment se passe la séance (idée de Fred, 10/12) : les étoiles multiplient les gains.
+const etoilesTxt = e => '★'.repeat(Math.floor(e)) + (e % 1 ? '½' : '') + '☆'.repeat(3 - Math.ceil(e));
+async function deroulementSeance(G) {
+  const i = await choice('Comment se passe la séance ?', [
+    { t: 'Laisser Momo diriger', sub: `Séance sans surprise : ${S.ETOILES_ADJOINT.toString().replace('.', ',')} étoile.` },
+    { t: 'Tirer une carte', sub: 'Le hasard décide : de 0 à 3 étoiles.' },
+    { t: 'Quiz de culture foot', sub: '3 questions (facile, moyenne, difficile) : une étoile par bonne réponse.' },
+  ], { intro: '<p class="muted">0 ★ : gains ×0,5 · 1,5 ★ : ×1 · 3 ★ : ×1,5.</p>' });
+  if (i === 0) { await say('Je m\'en occupe, coach. Ateliers classiques, du sérieux.', ADJOINT.nom); return S.ETOILES_ADJOINT; }
+  if (i === 1) {
+    const e = Math.floor(C.rng.next() * 4);
+    const cartes = ['Pluie battante, la moitié du groupe arrive en retard…', 'Séance correcte, sans plus.', 'Bonne énergie, les ateliers tournent bien.', 'Séance parfaite, tout le monde est à fond !'];
+    await say([`🃏 Tu retournes la carte… <b>${etoilesTxt(e)}</b>`, cartes[e]]);
+    return e;
+  }
+  return quiz(G);
+}
+async function quiz(G) {
+  const vus = G.flags.quizVus || (G.flags.quizVus = { facile: [], moyen: [], difficile: [] });
+  let bonnes = 0;
+  for (const [niv, nom] of [['facile', 'facile'], ['moyen', 'moyenne'], ['difficile', 'difficile']]) {
+    let libres = QUIZ[niv].map((_, k) => k).filter(k => !vus[niv].includes(k));
+    if (!libres.length) { vus[niv] = []; libres = QUIZ[niv].map((_, k) => k); } // toutes posées : on recommence
+    const k = libres[Math.floor(C.rng.next() * libres.length)]; vus[niv].push(k);
+    const [q, bonne, ...fausses] = QUIZ[niv][k];
+    const props = [bonne, ...fausses].sort(() => C.rng.next() - 0.5);
+    const rep = await choice(`Question ${nom}`, props.map(t => ({ t: esc(t) })), { intro: `<p>${esc(q)}</p>` });
+    if (props[rep] === bonne) { bonnes++; sfx.menu(); await say(`✅ Bonne réponse ! (${bonnes} ★)`); }
+    else await say(`❌ Raté : c'était « ${esc(bonne)} ».`);
+  }
+  persist();
+  return bonnes;
 }
 
 async function intendante() {

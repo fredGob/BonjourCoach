@@ -25,7 +25,9 @@ await shot('03-intro'); await dialogues(); await wait(300); await shot('04-compl
 await page.mouse.click(120, 300); await wait(1500); await shot('05-marche');
 // séance avec Momo : thème puis intensité (plus de mini-jeu)
 await teleport(4, 10, 'up'); await A(); await shot('06-momo'); await choisir('Séance d'); await shot('06-seance-theme');
-await choisir('Circulation'); await choisir('Normale'); await wait(400); await dialogues(); await shot('10-apres-seance');
+await choisir('Circulation'); await choisir('Normale'); await choisir('Quiz'); await shot('07-quiz-choix');
+for (let q = 0; q < 3; q++) { await wait(300); if (q === 0) await shot('07b-question'); await page.locator('#panel2 button').first().click(); await wait(300); await dialogues(); }
+await wait(400); await dialogues(); await shot('10-apres-seance');
 // président (le lendemain : une seule activité par jour)
 await teleport(12, 15, 'up'); await A(); await choisir('Terminer la journée'); await wait(500); await dialogues();
 await teleport(11, 18, 'right'); await A(); await dialogues(); await shot('14-president'); await choisir('Accepter'); await dialogues();
@@ -39,7 +41,7 @@ await page.locator('#panel .xbtn').click(); await wait(300);
 await teleport(2, 13, 'left'); await A(); await shot('13-joueur'); await dialogues();
 // deuxième séance (match d'entraînement, intense) le lendemain : terminer la journée au bureau
 await teleport(12, 15, 'up'); await A(); await choisir('Terminer la journée'); await wait(500); await dialogues();
-await teleport(4, 10, 'up'); await A(); await choisir('Séance d'); await choisir('Match d'); await choisir('Intense'); await wait(400); await dialogues(); await shot('15-match-entrainement');
+await teleport(4, 10, 'up'); await A(); await choisir('Séance d'); await choisir('Match d'); await choisir('Intense'); await choisir('Tirer une carte'); await wait(400); await dialogues(); await shot('15-match-entrainement');
 // aller au match
 await teleport(12, 15, 'up'); await A(); await choisir('Aller directement au match'); await wait(500); await dialogues();
 await wait(400); await shot('16-compo');

@@ -32,3 +32,9 @@ test('la vidéo donne un bonus au dimanche', () => {
   S.regarderVideo(G);
   assert.ok(S.preparerMatch(G, { next: Math.random, chance: () => false, pick: a => a[0] }).M.sides.some(s => s.video));
 });
+
+test('les étoiles multiplient les gains de la séance', () => {
+  assert.equal(S.multEtoiles(0), 0.5); assert.equal(S.multEtoiles(1.5), 1); assert.equal(S.multEtoiles(3), 1.5);
+  const gain = e => { const G = S.nouvellePartie(0, 'staubin', 11), c = S.monClub(G), a = c.maitrise.possession; S.faireSeance(G, 'circulation', false, e); return c.maitrise.possession - a; };
+  assert.ok(gain(3) > gain(1.5) && gain(1.5) > gain(0));
+});
