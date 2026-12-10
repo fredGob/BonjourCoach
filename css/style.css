@@ -140,6 +140,8 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .po.GB{background:#d8b040}.po.DEF{background:#6a9ad0}.po.MIL{background:#7fc08a}.po.ATT{background:#e07a6a}
 .pl .nm{flex:1;min-width:0;font-size:calc(15px*var(--fs));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl .nm small{display:block;color:var(--ink2);font-size:12px}
+.pl.wrap .nm{white-space:normal;overflow:visible}
+.pl.wrap .nm small.desc{margin-top:2px;line-height:1.3;color:var(--ink)}
 .pl .lv{font-size:calc(17px*var(--fs));font-variant-numeric:tabular-nums;width:34px;text-align:right}
 .pl .lv sup{color:var(--ok);font-size:11px}
 .fbar{width:46px;height:7px;border-radius:4px;background:#111;overflow:hidden;flex:none}
