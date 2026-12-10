@@ -84,16 +84,11 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .pstep button,.pcyc button{width:38px;height:38px;border-radius:9px;background:var(--card2);border:1px solid rgba(255,255,255,.14);font-size:20px}
 .pstep b{min-width:34px;text-align:center;font-weight:400;font-size:18px;color:var(--ink)}
 .pgenre button{padding:7px 4px}
-.popts{display:flex;flex-direction:column;gap:7px}
-.prow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px}
-.prow>span{font-size:14px;color:var(--ink2);flex:none;width:76px}
-.pnu{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.pcol{width:32px;height:32px;border-radius:50%;border:2px solid rgba(0,0,0,.5)}
-.pcol.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
-.pcyc{display:flex;align-items:center;gap:6px;flex:1;justify-content:flex-end}
-.pcyc b{font-weight:400;font-size:15px;flex:1;text-align:center;max-width:150px}
-.pmini{flex:none;width:130px}
-.pmini button{padding:7px 4px}
+.pvue small{font-size:13px;text-align:center;max-width:108px;line-height:1.25}
+.pgrille{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pchoix{aspect-ratio:1;border-radius:12px;background:radial-gradient(circle at 50% 40%,#3a5a46,#1a2620);border:1px solid rgba(255,255,255,.12);padding:4px;display:grid;place-items:center}
+.pchoix canvas{width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.pchoix.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
 
 .btn{background:var(--card2);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:12px 18px;font-size:calc(17px*var(--fs));text-align:center}
 .btn.primary{background:linear-gradient(180deg,#e0bc58,#a8862c);color:#17171c;border-color:#5e4a14;font-weight:700}
