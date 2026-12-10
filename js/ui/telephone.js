@@ -9,7 +9,7 @@ import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
 import * as Parole from '../ia/parole.js';
-import { iaActive } from '../ia/ia.js';
+import { iaActive, repliqueStaff } from '../ia/ia.js';
 import { sceneJoueur } from '../ia/banque.js';
 import { civilite, portraitImg } from './coach.js';
 
@@ -50,11 +50,13 @@ export function recevoir(G, rng) {
   const avant = nonLus(G), club = S.monClub(G), pm = S.prochainMatch(G), sc = SCENARIOS[G.clubId];
   const momo = fil(G, 'momo', 'Momo (adjoint)', 'staff');
   if (G.jour === 0) {
-    poster(G, momo, 'eux', `Semaine ${G.semaine + 1} ! Dimanche on ${pm.dom ? 'reçoit' : 'va chez'} ${esc(pm.club.nom)}. Trois séances au programme, je t'attends sur le terrain 👍`);
+    poster(G, momo, 'eux', `Semaine ${G.semaine + 1} ! Dimanche on ${pm.dom ? 'reçoit' : 'va chez'} ${esc(pm.club.nom)}. Trois séances au programme, je t'attends sur le terrain 👍`).staff
+      = { perso: PERSO_MOMO, consigne: `Message du lundi matin au coach : la semaine ${G.semaine + 1} commence, dimanche on ${pm.dom ? 'reçoit' : 'va chez'} ${pm.club.nom}, trois séances au programme. Donne ton avis d'adjoint en une ou deux phrases.` };
     const h = G.histo[G.histo.length - 1];
     if (h) {
       const pres = fil(G, 'president', `${sc.president.nom} (président)`, 'staff'), d = h.score[0] - h.score[1];
-      poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
+      const mp = poster(G, pres, 'eux', d > 0 ? `Belle victoire ${h.score[0]}-${h.score[1]} ! Continuez comme ça, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}.` : d < 0 ? `${h.score[0]}-${h.score[1]}… Il faut réagir, ${esc(G.coach && !G.coach.defaut ? civilite(G.coach) : 'coach')}. Je compte sur vous cette semaine.` : `Un nul ${h.score[0]}-${h.score[1]}. Ni bien ni mal. Je veux plus.`);
+      mp.staff = { perso: PERSO_PRESIDENT[G.clubId], consigne: `Message du lundi matin au coach après le match de dimanche (${h.score[0]}-${h.score[1]} ${d > 0 ? 'victoire' : d < 0 ? 'défaite' : 'nul'} contre ${h.adv}). Réagis en président, en rappelant l'objectif (${sc.objectif}).` };
     }
   }
   if (G.jour === 0) {
@@ -81,6 +83,8 @@ export function recevoir(G, rng) {
   }
   return nonLus(G) - avant;
 }
+const PERSO_MOMO = 'Momo, adjoint du coach, ancien joueur du club, fidèle, un peu bourru, parle foot simplement';
+const PERSO_PRESIDENT = { staubin: 'Gérard Lemoine, président usé et attachant d\'un club centenaire menacé de disparaître', montclar: 'Victor Castagnac, président riche, mégalo et impatient', tilleuls: 'Nadia Ferrand, présidente chaleureuse d\'une équipe de copains' };
 // message tiré de la banque (avec ses réponses) ; l'IA pourra le réécrire à l'ouverture
 function messageBanque(G, j, cas, rng) {
   const f = filJoueur(G, j), sc = sceneJoueur(G, j, 'sms', rng, cas);
@@ -172,15 +176,26 @@ function lancerIA(G, f, j) {
   if (cas === 'initiative' && j.parle === G.semaine) return false;
   iaEnCours = f.id;
   Parole.echange(G, j, 'sms', cas, C.rng).then(r => {
-    if (r) { if (cas !== 'initiative') m.t = esc(r.replique); f.ia = { jour: tampon(G), options: r.options, ia: true }; }
+    if (r) { if (cas !== 'initiative') { m.t = esc(r.replique); m.ia = true; } f.ia = { jour: tampon(G), options: r.options, ia: true }; }
     else { f.iaEchec = tampon(G); if (cas === 'initiative') f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options }; }
     if (m) delete m.attente;
   }).finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
   return true;
 }
 
+// l'IA réécrit les messages du staff (Momo, président) à l'ouverture de la conversation ; sinon le texte écrit reste
+function lancerIAStaff(G, f) {
+  const m = [...f.msgs].reverse().find(x => x.staff);
+  if (!m || m.staffFait || iaEnCours === f.id || !iaActive()) return false;
+  iaEnCours = f.id; m.staffFait = true;
+  repliqueStaff(f.id, m.staff.perso, Parole.situation(G, C.rng), m.staff.consigne).then(l => { if (l) { m.t = esc(l.join(' ')); m.ia = true; } })
+    .finally(() => { iaEnCours = null; persistFn(); if (vue === f.id) conversation(f.id); });
+  return true;
+}
+
 function conversation(id) {
   const G = C.G, club = S.monClub(G), f = G.tel.fils[id];
+  if (f.type === 'staff') lancerIAStaff(G, f);
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
   const enAttente = f.msgs[f.msgs.length - 1]?.attente, optionsDuJour = f.ia && f.ia.jour === tampon(G);
@@ -189,11 +204,11 @@ function conversation(id) {
   if (j && !ecrit && enAttente) delete f.msgs[f.msgs.length - 1].attente;
   if (j && !ecrit && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
   let reps = reponses(G, f);
-  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
+  if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), ia: !!f.ia.ia, effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
   if (ecrit) reps = [];
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
-    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}</div>`;
+    return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}${m.ia ? '<i class="bia" title="Écrit par l\'IA">✦</i>' : ''}</div>`;
   }).join('') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
   const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b>${j ? '<button class="btn small tfiche" id="tFiche">Fiche</button>' : ''}</div>
     <div class="tmsgs" id="tMsgs">${bulles}</div>
@@ -210,7 +225,7 @@ function conversation(id) {
     if (rep === 'groupe') {
       const qui = club.joueurs.slice().sort(() => Math.random() - 0.5).slice(0, 3);
       qui.forEach((j, i) => poster(G, f, j.prenom, ['🔥🔥', 'On est là coach 💪', 'Allez les gars !!', '👏👏', 'Présent !'][(i + G.semaine) % 5], { lu: true }));
-    } else if (rep) poster(G, f, 'eux', rep, { lu: true });
+    } else if (rep) { const mr = poster(G, f, 'eux', rep, { lu: true }); if (r.ia) mr.ia = true; }
     persistFn(true); document.dispatchEvent(new Event('majhud'));
     conversation(id);
   }));

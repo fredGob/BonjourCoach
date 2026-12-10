@@ -317,3 +317,4 @@ body.retour-flottant .bbtn{position:absolute;right:18px;bottom:calc(12px + env(s
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .champ{display:block;font-size:14px;margin:8px 2px;color:var(--ink2)}
 .champ input{display:block;width:100%;margin-top:3px;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#0f1612;color:var(--ink);font-size:16px}
+.bul .bia{font-style:normal;font-size:11px;color:#d8b040;margin-left:6px;opacity:.85}
