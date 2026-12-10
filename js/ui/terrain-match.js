@@ -208,6 +208,11 @@ export function creerTerrain(cv, M, k) {
     async pressing(kk, e) { const d = T.pion(1 - kk, 'DEF', 1), a = T.pion(kk, 'ATT', 0), a2 = T.pion(kk, 'ATT', 1); T.bloc[kk].dy = 20; T.actif = d; await T.passe(pied(d), 250); T.court(a, d, 2.6); T.court(a2, T.pion(1 - kk, 'DEF', 2), 2.4); await attendre(380); await chaine([a], 160); await finir(kk, e, a); },
     async contrePressing(kk, e) { const m = T.pion(kk, 'MIL', 1), lui = T.proche(1 - kk, m), a = T.pion(kk, 'ATT', 0); T.bloc[kk].dy = 16; T.actif = lui; await T.passe(pied(lui), 220); T.court(m, lui, 2.8); await attendre(260); await chaine([m], 140); T.court(a, pt(kk, 34, 15), 1.8); await chaine([a], 380); await finir(kk, e, a); },
     async harceler(kk, e) { T.bloc[kk].dy = 16; const ps = T.joueurs[1 - kk].filter(p => p.poste === 'DEF'); for (const p of ps.slice(0, 3)) { T.actif = p; await T.passe(pied(p), 260); T.court(T.proche(kk, p), p, 2.2); } await attendre(250); await finir(kk, e); },
+    async toutAttaque(kk, e) {   // tout le monde monte, même les défenseurs : centre et tête
+      const g = T.pion(kk, 'MIL', 0), d = T.pion(kk, 'DEF', 1), a = T.pion(kk, 'ATT', 0), m = T.pion(kk, 'MIL', 1);
+      T.bloc[kk].dy = 28; T.bloc[kk].sx = 1.1; T.court(d, pt(kk, 30, 8), 1.8); T.court(a, pt(kk, 38, 7), 1.8); T.court(m, pt(kk, 34, 14), 1.6);
+      await chaine([T.pion(kk, 'DEF', 2), m], 260); T.court(g, pt(kk, 62, 8), 2.2); await chaine([g], 420); await attendre(150);
+      const c = Math.random() < 0.5 ? d : a; await chaine([c], 600, 1); T.bloc[kk].sx = 1; await finir(kk, e, c); },
     async intensite(kk, e) { T.bloc[kk].dy = 18; T.bloc[kk].sx = 1.08; await chaine([T.pion(kk, 'MIL', 0), T.pion(kk, 'MIL', 2)], 260); await attendre(350); T.bloc[kk].sx = 1; await finir(kk, e); },
   };
 

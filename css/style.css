@@ -305,6 +305,9 @@ body.retour-flottant .bbtn{position:absolute;left:50%;transform:translateX(-50%)
 .ba{background:var(--card2);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:11px 8px;text-align:left;display:flex;flex-direction:column;gap:3px}
 .ba b{font-size:calc(16px*var(--fs));font-weight:400}
 .ba small{font-size:12px;color:var(--ink2)}
+.batt.b5 .ba{padding:7px 8px}
+.ba.btout{grid-column:1/-1;background:#7a2a1e;border-color:#e0704f;flex-direction:row;justify-content:center;align-items:baseline;gap:8px;padding:6px 8px}
+.ba.btout small{color:#f3c9b8}
 .bbas{display:flex;gap:6px;justify-content:center;margin-top:8px}
 .bnom .chip{white-space:nowrap;font-size:11px;flex:none}
 .mlog{flex:none;height:64px;min-height:0;overflow:hidden}

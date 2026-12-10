@@ -14,7 +14,7 @@ import { qualites } from './qualites.js';
 export const TOURS = 8;              // tours par mi-temps (à affiner avec Fred)
 export const PV_MAX = 100;
 const env = globalThis.process?.env || {};
-const DEGATS = +env.BC_DEG || 0.32;
+const DEGATS = +env.BC_DEG || 0.24;
 const PLAFOND = +env.BC_PLAF || 25;   // dégâts maximum d'un coup  // échelle des dégâts (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
 
@@ -176,7 +176,7 @@ const RECUP_MT = 12;                 // souffle récupéré à la mi-temps
 export const souffle = (M, k) => moy(M.sides[k].onze.map(o => M.souffle[o.id] ?? 100));
 // réussite d'une attaque : sa précision, abaissée par la fatigue (à 50 de souffle : −20 %)
 const FATIGUE = +env.BC_FAT || 0.4;
-export const reussite = (M, k, a) => clamp(a.prec + duelReussite(M, k, a), 0.2, 1) * (1 - FATIGUE * (1 - souffle(M, k) / 100));
+export const reussite = (M, k, a) => clamp(a.prec + duelReussite(M, k, a) + (M.ouvert?.[k] ? 0.15 : 0), 0.2, 1) * (1 - FATIGUE * (1 - souffle(M, k) / 100));
 // chaque attaque fatigue les 11 ; l'endurance limite la perte (endurance 70 sur l'échelle du combat : 75 % de PERTE par attaque)
 function fatiguer(M, k, a) {
   const s = M.sides[k], c = COUT[a.id] ?? 1;
@@ -188,7 +188,11 @@ function fatiguer(M, k, a) {
 const PERTE = +env.BC_PERTE || 5;
 // talent : qui fait l'attaque (lignes) et avec quelles qualités. La force d'une attaque mêle l'Attaque de l'équipe
 // et le talent des joueurs concernés : une équipe de bons passeurs est forte en possession, des costauds de la tête au jeu direct.
+// « Tout pour l'attaque » : seulement dans les 2 derniers tours du match, pour l'équipe qui ne gagne pas.
+// Frappe fort, et peut finir directement au fond ; mais ensuite il y a de l'espace derrière (l'adversaire joue avec un gros bonus).
+export const TOUT = { id: 'toutAttaque', nom: 'Tout pour l\'attaque', p: 70, prec: 0.7, tout: true, desc: 'Tout le monde monte : gros coup, une chance sur quatre de but direct. Mais derrière, c\'est ouvert.' };
 export const TALENT = {
+  toutAttaque: { l: ['ATT', 'MIL'], q: ['finition', 'appels', 'sang_froid'] },
   uneDeux: { l: ['MIL', 'ATT'], q: ['passe', 'prise_de_balle'] },
   entreLignes: { l: ['MIL', 'ATT'], q: ['vision', 'passe', 'appels'] },
   relance: { l: ['DEF', 'GB'], q: ['passe', 'sang_froid', 'placement'] },
@@ -202,6 +206,7 @@ export const TALENT = {
 };
 // duel : qui défend contre chaque attaque, avec quelles qualités (pour la réussite)
 export const DUEL = {
+  toutAttaque: { l: ['DEF', 'GB'], q: ['placement', 'sang_froid'] },
   uneDeux: { l: ['MIL'], q: ['tacle', 'anticipation'] },
   entreLignes: { l: ['DEF', 'MIL'], q: ['placement', 'anticipation'] },
   relance: { l: ['ATT', 'MIL'], q: ['volume_de_course', 'agressivite'] },
@@ -218,11 +223,17 @@ const STATUT = { l: ['MIL', 'DEF'], q: ['lucidite', 'vision'] };
 // fatigue : ce que coûte une attaque en souffle (1 = normal) ; les styles qui courent beaucoup coûtent plus
 const COUT = { pressing: 1.5, harceler: 1.5, intensite: 1.6, contrePressing: 1.3, jouerVite: 1.3, eclair: 1.2, temporiser: 0.3, compact: 0.6, laisserVenir: 0.6 };
 
-export const minute = M => Math.min(90, (M.mitemps - 1) * 45 + Math.round(45 * (M.t + 0.5) / TOURS));
+export const minute = M => M.mitemps === 2 && M.t >= TOURS ? 90 + 2 * (M.t - TOURS + 1) : Math.min(90, (M.mitemps - 1) * 45 + Math.round(45 * (M.t + 0.5) / TOURS));
+// fin du match : TOURS + temps additionnel (0 à 2 tours, tiré à la 90e)
+export const toursMatch = M => TOURS + (M.add || 0);
+// « Tout pour l'attaque » possible ? 2 derniers tours (temps additionnel compris), équipe qui ne gagne pas
+export const toutPossible = (M, k) => M.mitemps === 2 && (M.add == null ? M.t >= TOURS - 2 : M.t >= toursMatch(M) - 2) && M.score[k] <= M.score[1 - k];
+export const attaquesDispo = (M, k) => toutPossible(M, k) ? [...ATTAQUES[M.sides[k].style], TOUT] : ATTAQUES[M.sides[k].style];
 const CRAN = +env.BC_CRAN || 0.15; // un cran = ±15 % sur la statistique (3 crans : ×1,45)
 const cran = n => n >= 0 ? 1 + CRAN * n : 1 / (1 + CRAN * -n);
 export const statEffective = (M, k, s) => M.st[k][s] * cran(M.crans[k][s]);
 
+const OUVERT = 1.5;                 // bonus de dégâts contre une équipe découverte
 const EFF = +env.BC_EFF || 1.2;    // super efficace ×1,2 contre un style battu
 const EFF_PEU = +env.BC_EFFP || 0.83; // peu efficace : −17 % de dégâts
 export function efficacite(styleAtt, styleDef) { const d = duel(styleAtt, styleDef); return d > 0 ? EFF : d < 0 ? EFF_PEU : 1; }
@@ -235,7 +246,8 @@ export function degatsMoyens(M, k, a) {
   const ratio = att / statEffective(M, 1 - k, 'def');
   const mai = 0.95 + 0.2 * (s.maitrise?.[s.style] || 0) / 100;   // maîtrise du style : ×0,95 à ×1,15
   const eff = efficacite(s.style, adv.style), video = s.video && eff > 1 ? 1.08 : 1; // vidéo de l'adversaire vue dans la semaine
-  return DEGATS * a.p * Math.pow(ratio, EXPO) * eff * video * mai * (1 + 0.06 * (s.je || 0) / 100);
+  const ouvert = M.ouvert?.[k] ? OUVERT : 1;   // l'adversaire s'est découvert (« Tout pour l'attaque » raté)
+  return DEGATS * a.p * Math.pow(ratio, EXPO) * eff * video * mai * ouvert * (1 + 0.06 * (s.je || 0) / 100);
 }
 // qui joue en premier ce tour : la plus rapide (à égalité, au hasard)
 export function premier(M) {
@@ -243,6 +255,17 @@ export function premier(M) {
   return v0 === v1 ? (M.rng.chance(0.5) ? 0 : 1) : v0 > v1 ? 0 : 1;
 }
 
+// coups critiques : 10 % à force égale, plus pour l'équipe qui domine (Attaque / Défense adverse), de 5 à 20 %
+const CRIT = 1.4, PLAFOND_CRIT = 32;
+export function chanceCritique(M, k) { return clamp(0.10 * Math.pow(statEffective(M, k, 'att') / statEffective(M, 1 - k, 'def'), 2), 0.05, 0.2); }
+// occasion franche : une attaque réussie peut finir au fond même si la jauge n'est pas vide.
+// ~6 %, plus si la jauge adverse est basse ou si nos joueurs gagnent leurs duels ; 25 % pour « Tout pour l'attaque »
+const FRANCHE = +env.BC_FRANCHE || 0.015;
+export function chanceFranche(M, k, a, ouvert = false) {
+  if (a.tout) return 0.25;
+  const base = FRANCHE + 0.04 * (1 - M.pv[1 - k] / PV_MAX) + 0.1 * duelReussite(M, k, a);
+  return clamp(base * (ouvert ? 2 : 1), 0.01, ouvert ? 0.2 : 0.1);
+}
 // joue un tour complet : choix = [id attaque équipe 0, id attaque équipe 1]. Renvoie la liste des événements.
 export function jouerTour(M, choix) {
   if (M.fini) throw new Error('match fini');
@@ -250,27 +273,37 @@ export function jouerTour(M, choix) {
   const out = [], ordre = premier(M) === 0 ? [0, 1] : [1, 0];
   out.push({ type: 'premier', k: ordre[0] });
   for (const k of ordre) {
-    const a = attaquesDe(M.sides[k]).find(x => x.id === choix[k]) || attaquesDe(M.sides[k])[0];
+    if (M.fini) break;
+    const a = attaquesDispo(M, k).find(x => x.id === choix[k]) || attaquesDe(M.sides[k])[0];
     agir(M, k, a, out);
   }
   M.t++;
-  if (M.mitemps === 2 && M.t >= TOURS) M.fini = true;
+  if (M.mitemps === 2 && M.t === TOURS && M.add == null) {
+    // temps additionnel : 0, 1 ou 2 tours (un peu plus si beaucoup de changements)
+    const chg = M.changements[0] + M.changements[1];
+    M.add = M.rng.weighted([[0, 3], [1, 4], [2, 2 + (chg >= 4 ? 2 : 0)]]);
+    out.push({ type: 'additionnel', tours: M.add, min: 2 * M.add });
+  }
+  if (M.mitemps === 2 && M.t >= toursMatch(M)) M.fini = true;
   M.events.push(...out);
   return out;
 }
 function agir(M, k, a, out) {
   const rng = M.rng, d = 1 - k, min = minute(M);
-  const ev = { type: 'attaque', k, id: a.id, nom: a.nom, min };
+  const ev = { type: 'attaque', k, id: a.id, nom: a.nom, min, tout: !!a.tout };
   out.push(ev);
   const ok = rng.chance(reussite(M, k, a));
   fatiguer(M, k, a);
+  const ouvert = M.ouvert?.[k]; if (M.ouvert) M.ouvert[k] = false;   // le bonus d'espace ne vaut que pour une attaque
+  if (a.tout) { M.ouvert = M.ouvert || [false, false]; M.ouvert[d] = true; }   // tout le monde est monté : ça s'ouvre derrière
   if (!ok) { ev.rate = true; return; }
   if (a.p) {
-    ev.genie = rng.chance(0.08);                    // éclair de génie : dégâts ×1,25
-    const dg = Math.min(PLAFOND, Math.max(1, Math.round(degatsMoyens(M, k, a) * (0.85 + 0.3 * rng.next()) * (ev.genie ? 1.25 : 1)))); // un coup n'enlève jamais plus de PLAFOND PV
+    ev.genie = rng.chance(chanceCritique(M, k));   // coup critique (éclair de génie) : plus fréquent pour l'équipe la plus forte
+    const dg = Math.min(ev.genie ? PLAFOND_CRIT : PLAFOND, Math.max(1, Math.round(degatsMoyens(M, k, a) * (0.85 + 0.3 * rng.next()) * (ev.genie ? CRIT : 1))));
     ev.degats = dg; ev.eff = efficacite(M.sides[k].style, M.sides[d].style);
     M.pv[d] = Math.max(0, M.pv[d] - dg);
     if (M.pv[d] === 0) but(M, k, min, out);
+    else if (rng.chance(chanceFranche(M, k, a, ouvert))) { ev.franche = true; but(M, k, min, out); }   // occasion franche : ça rentre quand même
   }
   const e = a.effet;
   if (e && (!e.chance || rng.chance(e.chance))) {
@@ -319,8 +352,10 @@ export function remplacer(M, k, sortId, entreId) {
 export function choixIA(M, k, humeur = 0.25) {
   const rng = M.rng, s = M.sides[k], cr = M.crans[k], ca = M.crans[1 - k], restants = TOURS - M.t;
   let best = null;
-  for (const a of attaquesDe(s)) {
+  for (const a of attaquesDispo(M, k)) {
     let v = reussite(M, k, a) * degatsMoyens(M, k, a);
+    if (a.p) v += reussite(M, k, a) * chanceFranche(M, k, a) * M.pv[1 - k];   // valeur d'un but direct
+    if (a.tout) v += M.score[k] < M.score[1 - k] ? 25 : -40;             // mené : on tente le tout pour le tout ; à égalité, rarement
     if (a.p && v >= M.pv[1 - k]) v += 30;                        // il peut finir : on tente
     const e = a.effet;
     if (e) {

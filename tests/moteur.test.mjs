@@ -64,7 +64,7 @@ test('2 combats de TOURS tours ; un KO donne un but et la jauge revient à fond 
       const evs = K.tourIA(M); tours++;
       const b = evs.find(e => e.type === 'but'); if (b) { vuBut = true; assert.equal(M.pv[1 - b.k] > 0, true); }
     }
-    assert.equal(tours, 2 * K.TOURS);
+    assert.equal(tours, 2 * K.TOURS + M.add); assert.ok(M.add >= 0 && M.add <= 2);
   }
   assert.ok(vuBut);
 });

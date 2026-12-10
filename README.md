@@ -75,6 +75,15 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.21 : du suspense jusqu'au coup de sifflet
+
+- **Occasion franche** : une attaque réussie peut finir au fond même si la jauge adverse n'est pas vide (environ 1,5 à 5 % par attaque réussie, plus quand l'adversaire est déjà entamé).
+- **Tout pour l'attaque** : dans les 2 derniers tours, l'équipe qui ne gagne pas peut tout tenter (puissance 70, une chance sur quatre de but direct si ça passe). En contrepartie, elle est « Découverte » : la prochaine attaque adverse est plus forte et plus précise.
+- **Temps additionnel** : 0 à 2 tours de plus, annoncés à la 90e (un peu plus quand il y a eu beaucoup de changements).
+- **Coups critiques** : 5 à 20 % selon le rapport Attaque/Défense (l'équipe forte en fait plus), ×1,4, plafonnés à 32.
+- **Plus de dégâts annoncés** : les boutons montrent la puissance et le % de réussite ; après un coup, un texte (« Touché », « Gros impact », « Énorme impact ! »).
+- Réglages : ~2,5 buts par match, ~40 % des buts dans le dernier quart d'heure.
+
 ## v0.17 : mi-temps sans remise à zéro, buts animés jusqu'au bout
 
 - Mi-temps : les PV ne reviennent plus à 100, chaque équipe récupère `RECUP_PV` (12) ; les crans repartent de zéro. `DEGATS` 0,32.

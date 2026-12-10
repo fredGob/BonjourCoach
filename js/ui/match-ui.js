@@ -8,7 +8,7 @@ import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { ecusson } from './art.js';
 import { creerTerrain } from './terrain-match.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
-import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe,
+import { TOURS, PV_MAX, ATTAQUES, ORIENTATIONS, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe, attaquesDispo, toursMatch,
   degatsMoyens, statEffective, remplacer, RECUP_PV, noter, phraseStyle, souffle, reussite, talent, efficacite } from '../engine/combat.js';
 import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
@@ -73,11 +73,11 @@ async function combat(G, M, k, connu) {
     return `<div class="bnom"><b>${esc(s.club.nom)}</b>${styleVu ? chipStyle(s.style) : '<span class="chip" style="background:#555">?</span>'}</div>
       <div class="bpv"><span>PV</span><div class="bj"><div style="width:${100 * pv / PV_MAX}%;background:${couleurPV(100 * pv / PV_MAX)}"></div></div><b>${pv}</b></div>
       <div class="bpv bso"><span>Souffle</span><div class="bj"><div style="width:${so}%;background:#6a9ac8"></div></div><b>${so}</b></div>
-      <div class="bcrans">${crans || '&nbsp;'}</div>`;
+      <div class="bcrans">${M.ouvert?.[1 - kk] ? '<i class="bad">Découverte !</i> ' : ''}${crans || '&nbsp;'}</div>`;
   };
   const maj = () => {
     $('cNous').innerHTML = carte(k); $('cEux').innerHTML = carte(1 - k);
-    $('mscore').innerHTML = `<span>${esc(moi.club.court)}</span><b>${sv[k]} - ${sv[1 - k]}</b><span>${esc(lui.club.court)}</span><small>${M.fini ? 'Fin du match' : `${M.mitemps === 1 ? '1re' : '2e'} mi-temps · tour ${Math.min(TOURS, M.t + 1)}/${TOURS} · ${minute(M)}'`}</small>`;
+    $('mscore').innerHTML = `<span>${esc(moi.club.court)}</span><b>${sv[k]} - ${sv[1 - k]}</b><span>${esc(lui.club.court)}</span><small>${M.fini ? 'Fin du match' : `${M.mitemps === 1 ? '1re' : '2e'} mi-temps · tour ${M.mitemps === 2 && M.add != null ? `${Math.min(toursMatch(M), M.t + 1)}/${TOURS}${M.add ? `+${M.add}` : ''}` : `${Math.min(TOURS, M.t + 1)}/${TOURS}`} · ${minute(M)}'`}</small>`;
   };
   const dire = async (t, ms = 900) => { $('mlog').innerHTML = t; await pause(ms); };
   tap($('mlog'), () => { rapide.on = true; T.vitesse = 3; });
@@ -103,18 +103,23 @@ async function combat(G, M, k, connu) {
     const choix = []; choix[k] = monChoix; choix[1 - k] = choixIA(M, 1 - k);
     const evs = jouerTour(M, choix);
     for (const [i, e] of evs.entries()) {
-      const nous = e.k === k, nom = esc(M.sides[e.k].club.court);
+      const nous = e.k === k, nom = e.k == null ? "" : esc(M.sides[e.k].club.court);
       if (e.type === 'premier') await dire(`${nom} est ${nous ? 'plus rapide : vous jouez' : 'plus rapide : ils jouent'} en premier.`, 700);
       else if (e.type === 'attaque') {
         $('mlog').innerHTML = `${nous ? '' : `<span class="muted">${nom} :</span> `}<b>${esc(e.nom)}</b> !`;
         const ko = evs.slice(i + 1).some(x => x.type === 'but' && x.k === e.k) && !evs.slice(i + 1).some(x => x.type === 'attaque' && x.k === e.k);
         const eb = ko ? evs.slice(i + 1).find(x => x.type === 'but' && x.k === e.k) : null;
         await T.attaque(e, ko, eb?.tid);
-        if (e.rate) { foot.rate(); await dire('C\'est raté ! Ballon perdu.', 650); continue; }
+        if (e.rate) { foot.rate(); await dire(e.tout ? `Raté ! ${nous ? 'Vous êtes découverts derrière…' : 'Ils sont découverts derrière !'}` : 'C\'est raté ! Ballon perdu.', e.tout ? 900 : 650); continue; }
         if (e.degats) {
           foot.frappe(); vu[1 - e.k] = Math.max(0, vu[1 - e.k] - e.degats); maj();
-          await dire(`${e.genie ? '<b>Éclair de génie !</b> ' : ''}${e.degats} de dégâts.${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, ko ? 350 : 900);
+          await dire(`${e.genie ? '<b>Coup critique !</b> ' : ''}${impact(e.degats)}${e.eff > 1 ? ' <span class="good">Super efficace !</span>' : e.eff < 1 ? ' <span class="muted">Peu efficace…</span>' : ''}`, ko ? 350 : 900);
         }
+        if (e.franche) { foot.frappe(); await dire(`<b>Occasion franche${e.tout ? '' : ' !'}</b>${e.tout ? ' : tout le monde est monté…' : ''} Et ça va au bout !`, 600); }
+        else if (e.tout && !ko) await dire(`Le bloc ${nous ? 'adverse' : 'de votre équipe'} tient. ${nous ? 'Attention, vous êtes découverts !' : 'Ils sont découverts derrière !'}`, 900);
+      } else if (e.type === 'additionnel') {
+        await dire(e.tours ? `<b>Temps additionnel : ${e.min} minutes</b> (${e.tours} tour${e.tours > 1 ? 's' : ''} de plus).` : 'Pas de temps additionnel.', 1100);
+        maj();
       } else if (e.type === 'cran') {
         maj(); foot.passe();
         await dire(`${e.k === k ? 'Notre' : 'Leur'} ${NOM_STAT[e.stat]} ${e.de > 0 ? 'monte' : 'baisse'}${Math.abs(e.de) > 1 ? ' beaucoup' : ''} !`, 800);
@@ -136,20 +141,23 @@ async function combat(G, M, k, connu) {
   T.arreter();
 }
 
+// effet d'un coup, sans chiffre : on voit la jauge baisser, pas un nombre annoncé
+const impact = d => d >= 24 ? 'Énorme impact !' : d >= 17 ? 'Gros impact.' : d >= 10 ? 'Touché.' : 'Ça passe de peu.';
+
 // les 4 attaques de notre style, en 2 × 2 comme un menu de combat
 function choisirAttaque(M, k, connu) {
   const el = $('mact'), s = M.sides[k];
   return new Promise(res => {
-    el.innerHTML = `<div class="batt">${attaquesDe(s).map(a => {
-      const d = a.p ? Math.round(degatsMoyens(M, k, a)) : 0;
-      return `<button class="ba" data-a="${a.id}"><b>${esc(a.nom)}</b><small>${a.p ? `~${d} dégâts · ${Math.round(100 * reussite(M, k, a))} %` : `Statut · ${Math.round(100 * reussite(M, k, a))} %`}</small></button>`;
-    }).join('')}</div>
+    const dispo = attaquesDispo(M, k);
+    el.innerHTML = `<div class="batt${dispo.length > 4 ? ' b5' : ''}">${dispo.map(a =>
+      `<button class="ba${a.tout ? ' btout' : ''}" data-a="${a.id}"><b>${esc(a.nom)}</b><small>${a.p ? `Puissance ${a.p} · ${Math.round(100 * reussite(M, k, a))} %` : `Statut · ${Math.round(100 * reussite(M, k, a))} %`}</small></button>`).join('')}</div>
       <div class="bbas"><button class="btn small" id="bInfo">?</button><button class="btn small" id="bAuto">L'adjoint choisit</button><button class="btn small" id="bChg">Changements (${M.changements[k]}/3)</button></div>`;
     bind(el, '[data-a]', b => { sfx.menu(); el.innerHTML = ''; res(b.dataset.a); });
     tap(el.querySelector('#bAuto'), () => { sfx.menu(); el.innerHTML = ''; res(choixIA(M, k, 0.05)); });
     tap(el.querySelector('#bInfo'), async () => {
-      openPanel(`<h3>Tes attaques (${STYLES[s.style].nom})</h3>${attaquesDe(s).map(a => `<div class="pl"><span class="nm">${esc(a.nom)}<small>${a.p ? `Puissance ${a.p} · talent ${Math.round(talent(s, a))} · ` : 'Statut · '}réussite ${Math.round(100 * reussite(M, k, a))} % · ${esc(a.desc)}</small></span></div>`).join('')}
-        <p style="font-size:13px">Ce qui fait tes dégâts : ton Attaque contre leur Défense, le talent de tes joueurs pour chaque attaque, ta maîtrise du ${STYLES[s.style].nom} (${Math.round(s.maitrise?.[s.style] || 0)}/100)${connu ? `, et ton style contre le leur (${efficacite(s.style, M.sides[1 - k].style) > 1 ? '<span class="good">super efficace</span>' : efficacite(s.style, M.sides[1 - k].style) < 1 ? '<span class="bad">peu efficace</span>' : 'neutre'})` : ''}. Jouer un style que ton effectif ne connaît pas coûte cher.</p>
+      openPanel(`<h3>Tes attaques (${STYLES[s.style].nom})</h3>${attaquesDispo(M, k).map(a => `<div class="pl"><span class="nm">${esc(a.nom)}<small>${a.p ? `Puissance ${a.p} · talent ${Math.round(talent(s, a))} · ` : 'Statut · '}réussite ${Math.round(100 * reussite(M, k, a))} % · ${esc(a.desc)}</small></span></div>`).join('')}
+        <p style="font-size:13px">Plus une attaque est puissante, plus elle fait mal… et plus elle rate souvent. Chaque attaque réussie peut aussi créer une <b>occasion franche</b> et finir au fond, même si leur jauge n'est pas vide. Les coups critiques sont plus fréquents quand ton Attaque domine leur Défense. En fin de match, l'équipe qui ne gagne pas peut tenter <b>Tout pour l'attaque</b> : grosse chance de marquer, mais si ça ne passe pas, elle est découverte au tour suivant.</p>
+        <p style="font-size:13px">Ce qui fait ta puissance réelle : ton Attaque contre leur Défense, le talent de tes joueurs pour chaque attaque, ta maîtrise du ${STYLES[s.style].nom} (${Math.round(s.maitrise?.[s.style] || 0)}/100)${connu ? `, et ton style contre le leur (${efficacite(s.style, M.sides[1 - k].style) > 1 ? '<span class="good">super efficace</span>' : efficacite(s.style, M.sides[1 - k].style) < 1 ? '<span class="bad">peu efficace</span>' : 'neutre'})` : ''}. Jouer un style que ton effectif ne connaît pas coûte cher.</p>
         <p class="muted" style="font-size:13px">Souffle ${Math.round(souffle(M, k))} (la fatigue fait baisser la réussite ; un remplaçant entre avec 100). Ton Attaque ${Math.round(statEffective(M, k, 'att'))}, Défense ${Math.round(statEffective(M, k, 'def'))}, Vitesse ${Math.round(statEffective(M, k, 'vit'))}.${connu ? ` Eux : Attaque ${Math.round(statEffective(M, 1 - k, 'att'))}, Défense ${Math.round(statEffective(M, 1 - k, 'def'))}, Vitesse ${Math.round(statEffective(M, 1 - k, 'vit'))}.` : ''}</p>`, { top: true });
       await whenClosed(true);
     });
