@@ -11,14 +11,19 @@ const PRENOMS = { h: ['Didier', 'Laurent', 'Karim', 'Patrice', 'Sébastien', 'Ya
 const NOMS = ['Garnier', 'Rousseau', 'Benali', 'Lefèvre', 'Moreau', 'Pujol', 'Marchand', 'Da Silva', 'Fournier', 'Lacombe', 'Perrin', 'Ndiaye'];
 const r = n => Math.floor(Math.random() * n), pick = a => a[r(a.length)];
 
-export function avatarHasard(genre = 'h') {
-  return {
-    peau: r(PEAUX.length), cheveux: r(CHEVEUX.length), tenue: r(TENUES.length), habit: pick(ORDRE.habit),
-    coupe: genre === 'f' ? pick(['courte', 'boucles', 'longue', 'chignon']) : pick(['courte', 'rase', 'degarnie', 'boucles', 'courte']),
-    barbe: genre === 'f' ? 'non' : pick(['non', 'non', 'moustache', 'courte', 'bouc']),
-    lunettes: Math.random() < 0.3, casquette: Math.random() < 0.2,
-  };
-}
+// portraits tout faits (choix de Fred, 10/12) : 4 hommes, 4 femmes ; l'avatar garde le même format que les sauvegardes
+export const PORTRAITS = [
+  { id: 'tacticien', nom: 'Le tacticien', genre: 'h', avatar: { peau: 1, cheveux: 5, tenue: 1, habit: 'veste', coupe: 'courte', barbe: 'courte', lunettes: true, casquette: false } },
+  { id: 'ancienpro', nom: 'L\'ancien pro', genre: 'h', avatar: { peau: 4, cheveux: 0, tenue: 0, habit: 'survet', coupe: 'rase', barbe: 'bouc', lunettes: false, casquette: false, sifflet: true } },
+  { id: 'copain', nom: 'Le copain du village', genre: 'h', avatar: { peau: 2, cheveux: 2, tenue: 3, habit: 'doudoune', coupe: 'boucles', barbe: 'moustache', lunettes: false, casquette: false, echarpe: '#d8b040' } },
+  { id: 'briscard', nom: 'Le vieux briscard', genre: 'h', avatar: { peau: 0, cheveux: 5, tenue: 2, habit: 'doudoune', coupe: 'degarnie', barbe: 'moustache', lunettes: false, casquette: true, echarpe: '#e8e4dc' } },
+  { id: 'stratege', nom: 'La stratège', genre: 'f', avatar: { peau: 1, cheveux: 1, tenue: 1, habit: 'veste', coupe: 'chignon', barbe: 'non', lunettes: true, casquette: false } },
+  { id: 'anciennejoueuse', nom: 'L\'ancienne joueuse', genre: 'f', avatar: { peau: 0, cheveux: 4, tenue: 0, habit: 'survet', coupe: 'longue', barbe: 'non', lunettes: false, casquette: false, sifflet: true } },
+  { id: 'meneuse', nom: 'La meneuse', genre: 'f', avatar: { peau: 3, cheveux: 0, tenue: 2, habit: 'survet', coupe: 'boucles', barbe: 'non', lunettes: false, casquette: false, sifflet: true } },
+  { id: 'passionnee', nom: 'La passionnée', genre: 'f', avatar: { peau: 0, cheveux: 3, tenue: 3, habit: 'doudoune', coupe: 'courte', barbe: 'non', lunettes: false, casquette: true, echarpe: '#6a2228' } },
+];
+export const portraitsDe = genre => PORTRAITS.filter(p => p.genre === genre);
+export function avatarHasard(genre = 'h') { const p = pick(portraitsDe(genre)); return { ...p.avatar, portrait: p.id }; }
 export function coachHasard(genre = Math.random() < 0.5 ? 'h' : 'f') {
   return { prenom: pick(PRENOMS[genre]), nom: pick(NOMS), age: 30 + r(26), genre, avatar: avatarHasard(genre) };
 }
