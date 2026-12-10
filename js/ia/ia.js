@@ -132,9 +132,16 @@ async function demander(prompt, valider, { prioritaire = false, max = 400 } = {}
   return p;
 }
 
-const propre = (t, max = 260) => typeof t === 'string' ? t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+// nettoie un texte de l'IA ; s'il est trop long, on coupe à la fin d'une phrase (jamais au milieu, demande de Fred)
+const propre = (t, max = 260) => {
+  if (typeof t !== 'string') return '';
+  t = t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const fins = [...t.slice(0, max + 1).matchAll(/[.!?…](?=\s|$)/g)];
+  return fins.length ? t.slice(0, fins[fins.length - 1].index + 1) : t; // pas de fin de phrase : on garde tout
+};
 
-const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
+const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. TOUT EST COURT : un message ou une réponse = une seule phrase de 15 mots maximum (deux toutes petites phrases au plus), toujours terminée. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
 
 // ------------------------------------------------------------------ échange avec un joueur
 // Deux appels (demande de Fred, 10/12) : 1) le message du joueur et 3 réponses possibles du coach ;
@@ -168,15 +175,15 @@ ${ctx.initiative ? 'C\'est le coach qui engage la conversation : "replique" doit
 Écris ensuite 3 réponses possibles du coach, naturelles et vraiment différentes les unes des autres (ton, contenu), comme un vrai coach de district les dirait : pas de formule toute faite, pas de langue de bois. Elles répondent précisément à ce que dit le joueur.
 Classe chaque réponse dans une de ces catégories (le jeu en tire l'effet) : ${effets.map(e => `"${e}" (${SENS[e]})`).join(', ')}. Au moins deux catégories différentes.
 
-Réponds uniquement en JSON : {"replique": "message du joueur (1 à 3 phrases)", "options": [{"t": "réponse du coach (1 ou 2 phrases)", "effet": "catégorie"}]}`;
+Réponds uniquement en JSON : {"replique": "message du joueur (1 phrase courte, 20 mots max)", "options": [{"t": "réponse du coach (1 phrase courte, 15 mots max)", "effet": "catégorie"}]}`;
   return demander(prompt, v => {
     if (!v || !Array.isArray(v.options)) return null;
-    const options = v.options.map(o => ({ effet: effets.includes(o?.effet) ? o.effet : 'neutre', t: propre(o?.t, 200) })).filter(o => o.t).slice(0, 3);
+    const options = v.options.map(o => ({ effet: effets.includes(o?.effet) ? o.effet : 'neutre', t: propre(o?.t, 160) })).filter(o => o.t).slice(0, 3);
     if (options.length < 2) return null;
-    const replique = propre(v.replique, 320);
+    const replique = propre(v.replique, 220);
     if (!ctx.initiative && !replique) return null;
     return { replique, options };
-  }, { prioritaire: ctx.prioritaire, max: 350 });
+  }, { prioritaire: ctx.prioritaire, max: 450 });
 }
 // réaction du joueur à la réponse choisie par le coach ; renvoie 1 ou 2 messages, ou null (derniereErreur dit pourquoi)
 export async function reactionJoueur(ctx, coach, effet) {
@@ -186,11 +193,11 @@ ${contexteJoueur(ctx)}
 ${ctx.replique ? `Le joueur vient de dire : « ${ctx.replique} »\n` : ''}Le coach lui répond : « ${coach} » (${EFFET_REACTION[effet] || EFFET_REACTION.neutre}).
 
 Écris la réaction du joueur, à chaud, avec sa personnalité, son état du moment et votre passé commun. Il peut être touché, vexé, rassuré, blagueur, sec… selon ce qu'a dit le coach et son caractère. Ne répète pas la phrase du coach.
-Réponds uniquement en JSON : {"reaction": ["1er message", "2e message facultatif"]} (1 ou 2 messages courts).`;
+Réponds uniquement en JSON : {"reaction": ["1er message", "2e message facultatif"]} (1 ou 2 messages, chacun une phrase courte de 15 mots max).`;
   return demander(prompt, v => {
     const l = (Array.isArray(v?.reaction) ? v.reaction : [v?.reaction]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
     return l.length ? l : null;
-  }, { prioritaire: true, max: 160 });
+  }, { prioritaire: true, max: 220 });
 }
 
 // ------------------------------------------------------------------ réplique d'un membre du staff (sans choix)
