@@ -41,8 +41,11 @@ export async function ecranReglagesIA() {
     if (t) tap(t, async () => {
       lire(p); test = '⏳ Je demande une phrase au modèle…'; draw();
       try {
+        const t0 = performance.now();
         const v = await IA.moteurCompatible(R).json('Tu écris les dialogues de « Bonjour Coach », un jeu de football amateur. Donne un objet JSON {"phrase": "..."} où phrase est ce que dit un joueur de district qui arrive à l\'entraînement sous la pluie (une phrase courte, en français).');
-        test = `<span class="good">Ça marche !</span> « ${esc(String(v.phrase || JSON.stringify(v)).slice(0, 200))} »`;
+        const s = (performance.now() - t0) / 1000;
+        test = `<span class="${s <= 5 ? 'good' : 'bad'}">Ça marche, réponse en ${s.toFixed(1)} s.</span> « ${esc(String(v.phrase || JSON.stringify(v)).slice(0, 200))} »`
+          + (s > 5 ? '<br><small class="muted">Trop lent pour un dialogue (un échange complet demande deux réponses) : choisis un modèle plus petit, par exemple mistral-small-latest ou ministral-8b-latest.</small>' : '');
       } catch (e) {
         const m = String(e?.message || e);
         test = `<span class="bad">Échec :</span> ${esc(m.slice(0, 320))}` + (/fetch|NetworkError|Load failed/i.test(m) ? '<br><small class="muted">Le navigateur n\'a pas pu joindre l\'adresse : vérifie qu\'elle est juste, que le serveur tourne, et qu\'il autorise les appels depuis une page web (CORS, voir l\'aide ci-dessus).</small>' : '');

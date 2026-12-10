@@ -10,7 +10,7 @@
 
 import { IA_RELAIS, IA_COMPATIBLE } from '../config.js';      // réglages par défaut (voir js/config.js et relais/LISEZMOI.md)
 export { IA_RELAIS };
-const DELAI = 15000;
+const DELAI = 20000;          // préparation en arrière-plan (ce que le coach attend : DELAI_JOUEUR, 10 s)
 const CLE_REGLAGE = 'bonjour-coach-ia';
 
 // effets possibles d'une réponse du coach à un joueur (appliqués par le jeu, jamais par l'IA)
@@ -49,12 +49,12 @@ export function texteMessage(content) {
 // On demande du JSON strict (response_format) ; si le serveur ne connaît pas l'option (erreur 400/422), on réessaie sans.
 export function moteurCompatible({ url, modele, cle }) {
   const base = url.replace(/\/+$/, '');
-  const appel = (prompt, strict) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cle ? { Authorization: 'Bearer ' + cle } : {}) },
-    body: JSON.stringify({ model: modele, temperature: 0.8, ...(strict ? { response_format: { type: 'json_object' } } : {}),
+  const appel = (prompt, strict, max) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cle ? { Authorization: 'Bearer ' + cle } : {}) },
+    body: JSON.stringify({ model: modele, temperature: 0.8, max_tokens: max || 400, ...(strict ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'user', content: prompt + '\n\nRéponds uniquement par l\'objet JSON demandé, sans texte autour.' }] }) });
-  return { nom: 'compatible', delai: 45000, json: async prompt => {
-    let r = await appel(prompt, true);
-    if (r.status === 400 || r.status === 422) r = await appel(prompt, false);
+  return { nom: 'compatible', json: async (prompt, { max } = {}) => {
+    let r = await appel(prompt, true, max);
+    if (r.status === 400 || r.status === 422) r = await appel(prompt, false, max);
     if (!r.ok) throw new Error('API ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
     const d = await r.json().catch(() => null);
     if (!d) throw new Error('le serveur n\'a pas renvoyé du JSON (mauvaise adresse ?)');
@@ -98,20 +98,25 @@ async function trouverMoteur() {
 // L'IA est-elle branchée ? (un moteur répond présent) : alors le jeu n'utilise plus de réplique toute faite.
 export async function iaBranchee() { return !!(iaActive() && await trouverMoteur()); }
 // dernière erreur, pour l'afficher au joueur au lieu d'inventer une réponse
-export let derniereErreur = '';
+export let derniereErreur = '', dureeDernierAppel = 0;
 export function relancer() { dernierEchec = 0; }
 // les appels passent un par un (les API gratuites limitent souvent à 1 requête par seconde)
 let fileAppels = Promise.resolve();
 // appel commun : renvoie un objet JSON validé, ou null (derniereErreur dit pourquoi)
-async function demander(prompt, valider, { prioritaire = false } = {}) {
+// Fred : une réponse doit arriver en 10 secondes maximum, sinon on le dit clairement.
+export const DELAI_JOUEUR = 10000;
+async function demander(prompt, valider, { prioritaire = false, max = 400 } = {}) {
   if (!iaActive()) { derniereErreur = 'IA désactivée'; return null; }
   if (!navigator.onLine) { derniereErreur = 'pas de connexion'; return null; }
   if (!prioritaire && Date.now() - dernierEchec < 60000) return null; // après un échec, la préparation en arrière-plan se tait une minute
   const m = await trouverMoteur(); if (!m) { derniereErreur = 'aucune IA configurée'; return null; }
   const go = async () => {
     try {
-      const v = await avant(m.json(prompt), m.delai || DELAI);
-      if (v == null) throw new Error('l\'IA a mis trop de temps à répondre');
+      const t0 = performance.now(), delai = prioritaire ? DELAI_JOUEUR : (m.delai || DELAI);
+      const v = await avant(m.json(prompt, { max }), delai);
+      dureeDernierAppel = Math.round(performance.now() - t0);
+      console.info(`IA : ${dureeDernierAppel} ms, prompt ${prompt.length} car.`);
+      if (v == null) throw new Error(`pas de réponse en ${delai / 1000} s (modèle trop lent : essaie un modèle plus petit, ex. mistral-small-latest)`);
       const ok = valider(v);
       if (!ok) throw new Error('réponse de l\'IA incomplète');
       derniereErreur = ''; return ok;
@@ -122,6 +127,7 @@ async function demander(prompt, valider, { prioritaire = false } = {}) {
       dernierEchec = Date.now(); return null;
     }
   };
+  if (prioritaire) return go(); // ce que le coach attend passe devant la préparation en arrière-plan
   const p = fileAppels.then(go, go); fileAppels = p.catch(() => null);
   return p;
 }
@@ -170,7 +176,7 @@ Réponds uniquement en JSON : {"replique": "message du joueur (1 à 3 phrases)",
     const replique = propre(v.replique, 320);
     if (!ctx.initiative && !replique) return null;
     return { replique, options };
-  }, { prioritaire: ctx.prioritaire });
+  }, { prioritaire: ctx.prioritaire, max: 350 });
 }
 // réaction du joueur à la réponse choisie par le coach ; renvoie 1 ou 2 messages, ou null (derniereErreur dit pourquoi)
 export async function reactionJoueur(ctx, coach, effet) {
@@ -184,7 +190,7 @@ Réponds uniquement en JSON : {"reaction": ["1er message", "2e message facultati
   return demander(prompt, v => {
     const l = (Array.isArray(v?.reaction) ? v.reaction : [v?.reaction]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
     return l.length ? l : null;
-  }, { prioritaire: true });
+  }, { prioritaire: true, max: 160 });
 }
 
 // ------------------------------------------------------------------ réplique d'un membre du staff (sans choix)
