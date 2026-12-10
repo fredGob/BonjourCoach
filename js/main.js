@@ -34,10 +34,11 @@ function pnj() {
     const club = S.monClub(G), js = club.joueurs.slice();
     const pick = [];
     const add = j => { if (j && !pick.includes(j)) pick.push(j); };
-    add(js.slice().sort((a, b) => a.moral - b.moral)[0]);
-    add(js.slice().sort((a, b) => a.forme - b.forme)[0]);
-    add(js.slice().sort((a, b) => b.niveau - a.niveau)[0]);
     const r = makeRng(G.seed + G.semaine * 7 + G.jour);
+    // au plus 2 joueurs qui ont une raison de te parler (écarté, moral bas, cuit, promesse, gros match), parfois aucun ;
+    // les autres sont juste là et te saluent
+    const veulent = js.filter(j => S.raisonDeParler(G, j)).sort(() => r.next() - 0.5);
+    for (const j of veulent.slice(0, r.chance(0.25) ? 0 : 2)) add(j);
     while (pick.length < 4) add(r.pick(js));
     // rangée du haut et du bas, face aux bancs : l'allée du milieu et le tour du vestiaire restent libres
     const places = [[2, 13, 'down'], [4, 13, 'down'], [2, 17, 'up'], [4, 17, 'up']];
@@ -52,7 +53,7 @@ function pnj() {
   }
   for (const n of pnjCache) {
     n.bulle = null;
-    if (n.id === 'joueur') { const j = S.monClub(G).joueurs.find(x => x.id === n.jid); if (j && j.parle !== G.semaine) n.bulle = '…'; }
+    if (n.id === 'joueur') { const j = S.monClub(G).joueurs.find(x => x.id === n.jid); if (j && S.raisonDeParler(G, j) && S.peutDiscuter(G)) n.bulle = '…'; }
     if (n.id === 'president' && G.moi.faveur !== G.semaine && !G.moi.bureauJour) n.bulle = '!';
     if (n.id === 'adjoint' && S.peutSeance(G)) n.bulle = '!';
   }
@@ -158,6 +159,13 @@ async function president() {
 async function parlerJoueur(jid) {
   const G = C.G, club = S.monClub(G), j = club.joueurs.find(x => x.id === jid), r = C.rng;
   const nom = `${j.prenom} ${j.nom}`;
+  // pas de raison de parler, déjà parlé cette semaine, ou quota de la semaine atteint : un simple bonjour
+  if (!S.raisonDeParler(G, j) || !S.peutDiscuter(G)) {
+    const saluts = j.parle === G.semaine ? ['On s\'est déjà parlé cette semaine, coach. Tout va bien 👍', 'Je pense à ce que tu m\'as dit, coach.']
+      : S.raisonDeParler(G, j) ? ['On en reparlera la semaine prochaine, coach. Tu as du monde à voir.', 'Pas le temps aujourd\'hui ? Pas grave, la semaine prochaine.']
+      : ['Salut coach !', 'Ça va coach ? À tout à l\'heure sur le terrain.', 'Bien ou bien, coach ?', 'Je me change et j\'arrive, coach.', 'Salut coach. Grosse journée au boulot, mais je suis là.'];
+    return say([esc(r.pick(saluts))], nom);
+  }
   const fiche = `<small class="muted">${j.poste} · niveau ${j.niveau} · forme ${Math.round(j.forme)} % · moral ${MORAL[j.moral].toLowerCase()}</small><br>`;
   // l'IA écrit le dialogue si elle répond, sinon la banque de répliques ; le coach choisit sa réponse, le jeu applique l'effet
   const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r));
@@ -165,6 +173,7 @@ async function parlerJoueur(jid) {
   await say([fiche + esc(ia.replique)], nom + marque);
   const i = await choice(`Répondre à ${esc(j.prenom)}`, ia.options.map(o => ({ t: esc(o.t) })));
   const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t);
+  S.compterDiscussion(G); j.parle = G.semaine; M.majHud();
   await say([esc(o.reaction)], nom + marque);
   if (bilan) await say(bilan);
   persist();

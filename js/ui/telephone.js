@@ -61,7 +61,7 @@ export function recevoir(G, rng) {
   }
   if (G.jour === 0) {
     // les joueurs écartés dimanche viennent demander des comptes
-    const ecartes = club.joueurs.filter(j => j.nonConvoque === G.semaine - 1).sort((a, b) => a.moral - b.moral).slice(0, 2);
+    const ecartes = club.joueurs.filter(j => j.nonConvoque === G.semaine - 1).sort((a, b) => a.moral - b.moral).slice(0, 1);
     for (const j of ecartes) messageBanque(G, j, 'nonConvoque', rng);
   }
   if (G.jour === 5) {
@@ -69,17 +69,16 @@ export function recevoir(G, rng) {
     poster(G, gr, 'Momo', `Convocation demain ${pm.dom ? '13h30 au stade' : '12h45 au parking du club, on part en covoiturage'}. Pensez aux chaussettes cette fois 🙄`);
     const j = rng.pick(club.joueurs); poster(G, gr, j.prenom, rng.pick(['👍', 'Présent 💪', 'Ok coach !', 'Je prends les plots ⚽']));
   }
-  // un ou deux joueurs écrivent, selon leur état
-  const n = rng.chance(0.65) ? (rng.chance(0.3) ? 2 : 1) : 0;
-  const deja = new Set();
-  for (let i = 0; i < n; i++) {
-    const fatigues = club.joueurs.filter(j => j.forme < 55), tristes = club.joueurs.filter(j => j.moral <= 1);
+  // dans la semaine, au plus un autre message d'un joueur (un jour tiré au sort, du mardi au vendredi),
+  // de préférence un joueur qui a une raison de parler ; jamais deux fois la même situation dans la semaine
+  const t = etat(G);
+  if (t.msgSemaine !== G.semaine) { t.msgSemaine = G.semaine; t.msgJour = 1 + Math.floor(rng.next() * 4); t.casVus = []; }
+  if (G.jour === t.msgJour && S.peutDiscuter(G)) {
+    const raisons = club.joueurs.map(j => ({ j, cas: S.raisonDeParler(G, j) })).filter(x => x.cas && x.cas !== 'nonConvoque' && !t.casVus.includes(x.cas));
     let j, cas;
-    if (tristes.length && rng.chance(0.5)) { j = rng.pick(tristes); cas = 'inquiet'; }
-    else if (fatigues.length && rng.chance(0.5)) { j = rng.pick(fatigues); cas = 'fatigue'; }
-    else { j = rng.pick(club.joueurs); cas = rng.chance(0.2) ? 'rumeur' : rng.chance(0.25) ? 'retard' : 'libre'; }
-    if (deja.has(j.id)) continue; deja.add(j.id);
-    messageBanque(G, j, cas, rng);
+    if (raisons.length && rng.chance(0.7)) ({ j, cas } = rng.pick(raisons));
+    else { j = rng.pick(club.joueurs.filter(x => x.parle !== G.semaine)); cas = rng.pick(['retard', 'rumeur', 'libre'].filter(c => !t.casVus.includes(c))) || 'libre'; }
+    if (j) { t.casVus.push(cas); messageBanque(G, j, cas === 'promesse' || cas === 'match' ? 'libre' : cas, rng); }
   }
   return nonLus(G) - avant;
 }
@@ -199,13 +198,16 @@ function conversation(id) {
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
   const enAttente = f.msgs[f.msgs.length - 1]?.attente, optionsDuJour = f.ia && f.ia.jour === tampon(G);
-  let ecrit = j && (enAttente || !optionsDuJour) && (iaEnCours === f.id || lancerIA(G, f, j));
+  let ecrit = j && (enAttente || (!optionsDuJour && S.peutDiscuter(G) && j.parle !== G.semaine)) && (iaEnCours === f.id || lancerIA(G, f, j));
   // sans IA : options de la banque (message du matin) ou ouverture par le coach
   if (j && !ecrit && enAttente) delete f.msgs[f.msgs.length - 1].attente;
-  if (j && !ecrit && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
+  if (j && !ecrit && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep && S.peutDiscuter(G)) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
   let reps = reponses(G, f);
   if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), ia: !!f.ia.ia, effet: () => { const bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t); f.ia = null; if (bilan) setTimeout(() => toast(bilan, 2500), 300); return esc(o.reaction); } }));
   if (ecrit) reps = [];
+  // déjà parlé cette semaine, ou quota de discussions atteint : une simple réponse, sans effet
+  else if (j && reps.length && (j.parle === G.semaine || !S.peutDiscuter(G)))
+    reps = [{ t: 'On en reparle la semaine prochaine 👍', quota: true, note: j.parle === G.semaine ? 'Vous vous êtes déjà parlé cette semaine.' : `Tes ${S.NB_DISCUSSIONS} discussions de la semaine sont faites.`, effet: () => { f.ia = null; return 'Ça marche coach 👍'; } }];
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
     return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${m.attente && ecrit ? '<span class="ecrit">…</span>' : m.t}${m.ia ? '<i class="bia" title="Écrit par l\'IA">✦</i>' : ''}</div>`;
@@ -222,6 +224,7 @@ function conversation(id) {
     poster(G, f, 'moi', esc(r.t));
     f.rep = null;
     const rep = r.effet();
+    if (j && !r.quota) { S.compterDiscussion(G); j.parle = G.semaine; }
     if (rep === 'groupe') {
       const qui = club.joueurs.slice().sort(() => Math.random() - 0.5).slice(0, 3);
       qui.forEach((j, i) => poster(G, f, j.prenom, ['🔥🔥', 'On est là coach 💪', 'Allez les gars !!', '👏👏', 'Présent !'][(i + G.semaine) % 5], { lu: true }));

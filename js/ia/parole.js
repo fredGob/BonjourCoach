@@ -22,6 +22,8 @@ export function infosJoueur(G, j) {
     statut: statutJoueur(G, j), caractere: p.caractere, metier: p.metier, age: p.age,
     souvenirs_avec_le_coach: (j.souv || []).length ? j.souv : 'aucune discussion marquante pour l\'instant',
     deja_parle_cette_semaine: j.parle === G.semaine,
+    dernier_match: !j.dernier ? 'pas encore joué' : !j.dernier.joue ? (j.dernier.convoque ? 'resté sur le banc' : 'pas convoqué')
+      : `${j.dernier.titulaire ? 'titulaire' : 'entré en jeu'}${j.dernier.buts ? `, ${j.dernier.buts} but(s)` : ''}${j.dernier.note != null ? `, note ${j.dernier.note}/10` : ''}`,
   };
 }
 export function situation(G, rng) {
@@ -37,7 +39,8 @@ export function situation(G, rng) {
 }
 // cas d'un joueur qui vient parler au coach
 export function casJoueur(G, j) {
-  if (j.nonConvoque === G.semaine - 1 && j.parle !== G.semaine) return 'nonConvoque';
+  const r = S.raisonDeParler(G, j);
+  if (r) return r;
   if (j.forme < 60) return 'fatigue';
   if (j.moral <= 1) return 'inquiet';
   return 'libre';
@@ -49,6 +52,8 @@ export const DESCRIPTION_CAS = {
   retard: 'il prévient qu\'il sera en retard ou absent à l\'entraînement (raison liée à sa vie ou son métier)',
   rumeur: 'il rapporte ce qu\'il a entendu sur le prochain adversaire (la rumeur donnée dans la situation)',
   content: 'il est content de la séance ou de l\'ambiance et le dit',
+  promesse: 'le coach lui a promis d\'être titulaire dimanche ; il en reparle (motivé, mais il attend que la promesse soit tenue)',
+  match: 'il revient sur son dernier match (voir dernier_match : très bon ou raté), fier ou contrarié selon le cas',
   libre: 'il parle de ce qui le préoccupe cette semaine : son boulot, le prochain match, une anecdote du club, en restant cohérent avec son état',
 };
 export function effetsPour(cas) {

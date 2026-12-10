@@ -94,6 +94,22 @@ export function faveurPresident(G) {
   }
   G.moi.faveur = G.semaine; G.moi.bureauJour = true;
 }
+// Discussions (choix de Fred, 10/12) : 3 vraies discussions par semaine, vestiaire et téléphone confondus.
+// Un joueur ne vient te parler que s'il a une raison (raisonDeParler) ; les autres te saluent seulement.
+export const NB_DISCUSSIONS = 3;
+export const discussions = G => G.moi.discuSemaine === G.semaine ? (G.moi.discussions || 0) : 0;
+export const peutDiscuter = G => discussions(G) < NB_DISCUSSIONS;
+export function compterDiscussion(G) { G.moi.discussions = discussions(G) + 1; G.moi.discuSemaine = G.semaine; }
+export function raisonDeParler(G, j) {
+  if (j.parle === G.semaine) return null;
+  if (j.nonConvoque === G.semaine - 1) return 'nonConvoque';
+  if (j.promesse === G.semaine) return 'promesse';
+  if (j.moral <= 1) return 'inquiet';
+  if (j.forme < 55) return 'fatigue';
+  const d = j.dernier;
+  if (d && d.semaine === G.semaine - 1 && d.joue && ((d.buts || 0) >= 2 || (d.note != null && (d.note >= 8 || d.note <= 4.5)))) return 'match';
+  return null;
+}
 export function parler(G, j) {
   if (j.parle === G.semaine) return false;
   j.parle = G.semaine; if (j.moral < 3) j.moral++;

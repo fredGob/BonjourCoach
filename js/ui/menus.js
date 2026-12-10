@@ -6,7 +6,7 @@ import { ecusson, dot } from './art.js';
 import { CLUBS, SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, FORMATIONS, MORAL, duel, battus, batteurs, onzeAuto, niveauAuPoste, forceEquipe } from '../engine/tactique.js';
 import { bancAuto, NB_REMPLACANTS } from '../engine/saison.js';
-import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario } from '../engine/semaine.js';
+import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario, discussions, NB_DISCUSSIONS } from '../engine/semaine.js';
 import { ficheJoueur } from './fiche.js';
 import { statsEquipe, ATTAQUES, ORIENTATIONS, talent, coherence } from '../engine/combat.js';
 
@@ -22,7 +22,7 @@ export function majHud() {
   const pm = prochainMatch(G);
   $('hinfo').innerHTML = G.fini ? '<b>Saison terminée</b>'
     : `<div><b>${JOURS[G.jour]}</b> · Semaine ${G.semaine + 1}/22</div><div><small>Dimanche : ${pm.dom ? '' : '@ '}${esc(pm.club.nom)}</small></div>`
-    + `<div><small>Séances ${G.moi.seances}/${NB_SEANCES}${G.moi.seanceJour ? ' · faite' : ''}${G.moi.bureauJour ? ' · bureau ✓' : ''}</small></div>`;
+    + `<div><small>Séances ${G.moi.seances}/${NB_SEANCES}${G.moi.seanceJour ? ' · faite' : ''}${G.moi.bureauJour ? ' · bureau ✓' : ''} · Discussions ${discussions(G)}/${NB_DISCUSSIONS}</small></div>`;
   $('bJour')?.classList.toggle('call', !G.fini && G.moi.seanceJour);
   document.dispatchEvent(new Event('majhud'));
 }
