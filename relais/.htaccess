@@ -1,0 +1,5 @@
+# Seul ia.php est appelable depuis le web : config.php, vendor et les compteurs restent privés.
+<FilesMatch "^(?!ia\.php$).*$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

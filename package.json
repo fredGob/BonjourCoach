@@ -1,0 +1,1 @@
+{"name":"bonjour-coach","type":"module","private":true,"scripts":{"test":"node --test tests/*.test.mjs","e2e":"node tests/e2e.mjs","simule":"node tools/simule.mjs"}}

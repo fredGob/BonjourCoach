@@ -1,0 +1,345 @@
+// Point d'entrée : écran titre (3 emplacements), choix du club, journées dans le complexe, jour de match.
+import { C, $, tap, toast, esc, wait } from './ctx.js';
+import { makeRng } from './engine/rng.js';
+import { listSlots, deleteSlot, saveSlot, askPersistence } from './save.js';
+import { unlockAudio, sfx } from './audio.js';
+import { say, narrate, choice, confirmBox, openPanel, closePanel, closeAll, bind, dlgHooks, enAttente } from './ui/dialogue.js';
+import * as IA from './ia/ia.js';
+import * as Parole from './ia/parole.js';
+import * as Banque from './ia/banque.js';
+import * as W from './ui/world.js';
+import * as M from './ui/menus.js';
+import { jouerMiniJeu } from './ui/training.js';
+import * as Tel from './ui/telephone.js';
+import { jourDeMatch, matchRapide } from './ui/match-ui.js';
+import { initRetour } from './ui/retour.js';
+import { ecranReglagesIA } from './ui/reglages-ia.js';
+import { ecusson, lookJoueur } from './ui/art.js';
+import { ecranProfil, portraitImg, civilite, accord } from './ui/coach.js';
+import { animeScene } from './ui/titre.js';
+import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
+import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
+import * as S from './engine/semaine.js';
+
+export const VERSION = '0.16';
+const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
+const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
+
+// ------------------------------------------------------------------ personnages du complexe
+let pnjCache = null, pnjCle = '';
+function pnj() {
+  const G = C.G; if (!G) return [];
+  const cle = G.semaine + ':' + G.jour;
+  if (pnjCle !== cle || !pnjCache) {
+    const club = S.monClub(G), js = club.joueurs.slice();
+    const pick = [];
+    const add = j => { if (j && !pick.includes(j)) pick.push(j); };
+    add(js.slice().sort((a, b) => a.moral - b.moral)[0]);
+    add(js.slice().sort((a, b) => a.forme - b.forme)[0]);
+    add(js.slice().sort((a, b) => b.niveau - a.niveau)[0]);
+    const r = makeRng(G.seed + G.semaine * 7 + G.jour);
+    while (pick.length < 4) add(r.pick(js));
+    // rangée du haut et du bas, face aux bancs : l'allée du milieu et le tour du vestiaire restent libres
+    const places = [[2, 13, 'down'], [4, 13, 'down'], [2, 17, 'up'], [4, 17, 'up']];
+    const sc = SCENARIOS[G.clubId];
+    pnjCache = [
+      { id: 'adjoint', x: 4, y: 9, dir: 'down', look: ADJOINT.look },
+      { id: 'intendante', x: 8, y: 13, dir: 'left', look: INTENDANTE.look },
+      { id: 'president', x: 12, y: 18, dir: 'down', look: sc.president.allure },
+      ...pick.map((j, i) => ({ id: 'joueur', jid: j.id, x: places[i][0], y: places[i][1], dir: places[i][2], look: lookJoueur(j, club) })),
+    ];
+    pnjCle = cle;
+  }
+  for (const n of pnjCache) {
+    n.bulle = null;
+    if (n.id === 'joueur') { const j = S.monClub(G).joueurs.find(x => x.id === n.jid); if (j && j.parle !== G.semaine) n.bulle = '…'; }
+    if (n.id === 'president' && G.moi.faveur !== G.semaine && !G.moi.bureauJour) n.bulle = '!';
+    if (n.id === 'adjoint' && S.peutSeance(G)) n.bulle = '!';
+  }
+  return pnjCache;
+}
+
+// la personne qui parle est mise en lumière dans le complexe (si elle y est)
+function parleur(nom) {
+  const G = C.G; if (!G || !nom) return null;
+  nom = nom.replace(' ✦', ''); // ✦ : réplique écrite par l'IA
+  const sc = SCENARIOS[G.clubId], club = S.monClub(G);
+  return pnj().find(n => n.id === 'adjoint' ? nom === ADJOINT.nom
+    : n.id === 'intendante' ? nom === INTENDANTE.nom
+    : n.id === 'president' ? nom === sc.president.nom || nom === sc.president.nom.split(' ')[0]
+    : (() => { const j = club.joueurs.find(x => x.id === n.jid); return j && nom === `${j.prenom} ${j.nom}`; })()) || null;
+}
+dlgHooks.parleur = nom => W.setFocus(parleur(nom));
+
+let saveTm = null;
+function persist(now = false) { if (!C.G || C.G.debug) return; clearTimeout(saveTm); if (now) return saveSlot(C.G); saveTm = setTimeout(() => saveSlot(C.G), 300); }
+
+// ------------------------------------------------------------------ interactions
+W.hooks.pnj = pnj;
+W.hooks.interagir = async ({ pnj: n, objet }) => {
+  const G = C.G;
+  if (G.fini) { await say('La saison est terminée.'); return; }
+  if (n) {
+    if (n.id === 'adjoint') return seance();
+    if (n.id === 'intendante') return intendante();
+    if (n.id === 'president') return president();
+    if (n.id === 'joueur') return parlerJoueur(n.jid);
+  }
+  switch (objet) {
+    case 'Y': await M.ecranTactique(); persist(); break;
+    case 'E': return scouting();
+    case 'L': M.ecranClassement(); break;
+    case 'A': await say(['La vitrine du club. Une coupe du district de 1987, un fanion, une photo jaunie.', 'Il reste de la place sur l\'étagère.']); break;
+    case 'S': await say(['« Terrain d\'entraînement. Crampons moulés uniquement. »', 'Momo, ton adjoint, t\'y attend pour les séances.'], 'Panneau'); break;
+    case 'X': return bureau();
+    case 'Q': return finJournee();
+  }
+};
+
+async function seance() {
+  const G = C.G, club = S.monClub(G);
+  if (G.jour >= 6) return say('C\'est jour de match, coach !', ADJOINT.nom);
+  if (G.moi.seanceJour) return say('On a déjà bossé aujourd\'hui. Les gars ont besoin de récupérer.', ADJOINT.nom);
+  if (G.moi.seances >= S.NB_SEANCES) return say(`On a fait nos ${S.NB_SEANCES} séances de la semaine. Les gars ont un boulot à côté, coach !`, ADJOINT.nom);
+  const formeMoy = Math.round(club.joueurs.reduce((s, j) => s + j.forme, 0) / club.joueurs.length);
+  const themes = Object.entries(S.THEMES);
+  const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: T.style ? `Maîtrise ${Math.round(club.maitrise[T.style])}/100 · mini-jeu ${T.jeu === 'toro' ? (T.rapide ? 'Toro rapide' : 'Toro') : 'Chasse au ballon'}` : `Collectif ${Math.round(club.je)}/100 · mini-jeu Toro` })).concat([{ t: 'Annuler' }]),
+    { intro: `<p class="muted">Séance ${G.moi.seances + 1}/${S.NB_SEANCES} de la semaine. Forme moyenne : <b>${formeMoy} %</b>.</p>` });
+  if (i >= themes.length) return;
+  const [theme, T] = themes[i];
+  const intense = (await choice('Intensité', [{ t: 'Normale', sub: '−10 de forme pour tout le groupe.' }, { t: 'Intense', sub: `−18 de forme, gains ×1,5.${formeMoy < 70 ? ' Attention, le groupe est déjà fatigué.' : ''}` }])) === 1;
+  const mode = await choice('Qui dirige ?', [{ t: 'Je dirige la séance', sub: 'Mini-jeu de 30 secondes : 0 à 3 étoiles.' }, { t: 'Momo dirige', sub: 'Séance standard, 2 étoiles d\'office.' }]);
+  const etoiles = mode === 0 ? await jouerMiniJeu(theme, T, club) : 2;
+  const r = S.faireSeance(G, theme, etoiles, intense);
+  G.moi.derniere = { theme: T.nom, etoiles, intense, semaine: G.semaine };
+  persist(true); M.majHud();
+  await say([
+    `${'★'.repeat(etoiles)}${'☆'.repeat(3 - etoiles)} Séance ${T.nom.toLowerCase()} terminée.`,
+    (r.maitrise ? `Maîtrise ${STYLES[T.style].nom} <b>+${r.maitrise.toFixed(1)}</b> (${Math.round(club.maitrise[T.style])}/100). ` : '') + `Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
+    ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
+  ], ADJOINT.nom);
+  if (!G.flags.astuceJour) { G.flags.astuceJour = true; persist(); await say('Pour aujourd\'hui, c\'est bon. Quand tu veux passer à demain, touche « Finir la journée » en bas.', ADJOINT.nom); }
+}
+
+async function intendante() {
+  const G = C.G, pm = S.prochainMatch(G), r = S.rang(G.S, G.me);
+  const conseils = [
+    'Le tableau tactique est dans ton bureau. L\'écran à côté sert à visionner l\'adversaire, ça prend la journée de bureau.',
+    'Chaque style bat deux autres styles et perd contre deux. Possession, Bloc bas, Jeu direct, Contre-attaque, Pressing haut : chacun bat les deux suivants.',
+    'Trois séances par semaine, pas plus : les gars travaillent la journée. Et une séance intense le samedi, ils le sentent le dimanche.',
+    'Passe au vestiaire de temps en temps. Un petit mot aux joueurs, ça remonte le moral.',
+    'Pour finir ta journée, tu passes par ton bureau ou par le portail du parking.',
+  ];
+  const lignes = await enAttente(INTENDANTE.nom, IA.repliqueStaff('intendante', 'Josiane, intendante et bénévole historique du club, bavarde, connaît tout le monde, mémoire du club', Parole.situation(G, C.rng), `Le coach te croise au club. Donne-lui des nouvelles du club ou des joueurs et glisse ce conseil de jeu, reformulé : « ${conseils[(G.semaine + G.jour) % conseils.length]} »`));
+  if (lignes) return say(lignes.map(esc), INTENDANTE.nom + ' ✦');
+  return say([esc(Banque.ligneJosiane(G, C.rng)), conseils[(G.semaine + G.jour) % conseils.length]], INTENDANTE.nom);
+}
+
+async function president() {
+  const G = C.G, sc = SCENARIOS[G.clubId], nom = sc.president.nom.split(' ')[0], r = S.rang(G.S, G.me);
+  const etat = G.semaine === 0 ? 'On attaque bientôt. Je compte sur vous.'
+    : r === 1 ? 'Premiers ! Continuez comme ça, coach.'
+    : r <= (sc.echec?.max || 3) ? `${r}es. C'est bien, mais je veux mieux.`
+    : `${r}es… Il va falloir réagir, coach.`;
+  const perso = { staubin: 'Gérard Lemoine, président usé et attachant d\'un club centenaire menacé de disparaître', montclar: 'Victor Castagnac, président riche, mégalo et impatient', tilleuls: 'Nadia Ferrand, présidente chaleureuse d\'une équipe de copains' }[G.clubId];
+  const lignes = await enAttente(sc.president.nom, IA.repliqueStaff('president', perso, Parole.situation(G, C.rng), `Le coach passe dans ton bureau. Dis-lui ce que tu penses de la situation sportive, en rappelant l'objectif (${sc.objectif}).`));
+  await say(lignes ? lignes.map(esc) : [...Banque.lignesPresident(G, C.rng).map(esc), `Rappel de l'objectif : ${sc.objectif}`], lignes ? nom + ' ✦' : nom);
+  if (G.moi.faveur === G.semaine) return say('On a déjà parlé cette semaine. Au travail !', nom);
+  if (G.moi.bureauJour) return say('Revenez demain, j\'ai une réunion avec la mairie.', nom);
+  const f = sc.faveur;
+  const i = await choice(`Proposition : ${f.titre}`, [{ t: 'Accepter', sub: f.texte + ' (Utilise ta journée de bureau.)' }, { t: 'Pas cette semaine' }]);
+  if (i === 0) {
+    S.faveurPresident(G); persist(true); M.majHud();
+    const eff = [f.effet.je ? `jeu d'équipe +${f.effet.je}` : '', f.effet.moral ? 'moral en hausse' : '', f.effet.forme ? `forme ${f.effet.forme}` : ''].filter(Boolean).join(', ');
+    await say(`C'est entendu. (${eff})`, nom);
+  }
+}
+
+async function parlerJoueur(jid) {
+  const G = C.G, club = S.monClub(G), j = club.joueurs.find(x => x.id === jid), r = C.rng;
+  const nom = `${j.prenom} ${j.nom}`;
+  const fiche = `<small class="muted">${j.poste} · niveau ${j.niveau} · forme ${Math.round(j.forme)} % · moral ${MORAL[j.moral].toLowerCase()}</small><br>`;
+  // l'IA écrit le dialogue si elle répond, sinon la banque de répliques ; le coach choisit sa réponse, le jeu applique l'effet
+  const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r));
+  const ia = iaRep || Banque.sceneJoueur(G, j, 'vestiaire', r), marque = iaRep ? ' ✦' : '';
+  await say([fiche + esc(ia.replique)], nom + marque);
+  const i = await choice(`Répondre à ${esc(j.prenom)}`, ia.options.map(o => ({ t: esc(o.t) })));
+  const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet); Parole.souvenir(G, j, o.t);
+  await say([esc(o.reaction)], nom + marque);
+  if (bilan) await say(bilan);
+  persist();
+}
+
+async function scouting() {
+  const G = C.G;
+  if (G.scout[G.semaine]) return say(M.rapportScouting(G));
+  if (G.jour >= 6) return say('Trop tard pour la vidéo, c\'est jour de match.');
+  if (G.moi.bureauJour) return say('Tu as déjà utilisé ta journée de bureau. Reviens demain.');
+  if (!(await confirmBox('Visionner le dernier match de l\'adversaire ? (Utilise ta journée de bureau.)', 'Lancer la vidéo', 'Plus tard'))) return;
+  G.scout[G.semaine] = true; G.moi.bureauJour = true; persist(true); M.majHud();
+  await say(M.rapportScouting(G));
+}
+
+async function bureau() {
+  const G = C.G;
+  const i = await choice('Ton bureau', [{ t: 'Terminer la journée', sub: `Fin du ${JOURS[G.jour].toLowerCase()}.` }, { t: 'Aller directement au match', sub: 'Saute les jours restants (la forme récupère).' }, { t: 'Rester' }]);
+  if (i === 0) return finJournee(true);
+  if (i === 1) return finJournee(true, true);
+}
+
+async function finJournee(sansConfirmer = false, jusquauMatch = false) {
+  const G = C.G;
+  if (!sansConfirmer) {
+    const i = await choice('Rentrer chez toi ?', [{ t: G.jour === 5 ? 'Oui, demain c\'est match' : `Oui, fin du ${JOURS[G.jour].toLowerCase()}` }, { t: 'Aller directement au match', sub: 'Saute les jours restants.' }, { t: 'Pas encore' }]);
+    if (i === 2) return; if (i === 1) jusquauMatch = true;
+  }
+  do { S.finJournee(G); } while (jusquauMatch && G.jour < 6);
+  persist(true);
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  await wait(300);
+  if (G.jour >= 6) return dimanche();
+  W.placer(W.DEPART.x, W.DEPART.y, 'up'); const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
+  await narrate(`${JOURS[G.jour]}. Tu arrives au complexe.${S.peutSeance(G) ? '' : ' Plus de séance possible cette semaine.'}`);
+  Tel.notifier(nb);
+}
+
+async function dimanche() {
+  const G = C.G;
+  const { M: m, k, rangAvant } = await jourDeMatch();
+  const r = S.rang(G.S, G.me), d = m.score[k] - m.score[1 - k];
+  persist(true);
+  W.placer(W.DEPART.x, W.DEPART.y, 'up'); M.majHud();
+  await wait(450); // évite qu'un « clic fantôme » ferme le classement
+  M.ecranClassement();
+  await new Promise(res => { const t = setInterval(() => { if (!$('ov').classList.contains('on')) { clearInterval(t); res(); } }, 200); });
+  const v = S.verdict(G);
+  if (v.fin) return finSaison(v);
+  const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
+  await narrate([`${d > 0 ? 'Victoire' : d < 0 ? 'Défaite' : 'Match nul'} ${m.score[k]}-${m.score[1 - k]}. Vous êtes ${r === 1 ? 'premiers' : r + 'es'} au classement${r < rangAvant ? ' (en progrès)' : r > rangAvant ? ' (en recul)' : ''}.`, `Lundi, semaine ${G.semaine + 1}. Nouvelle semaine au complexe.`]);
+  Tel.notifier(nb);
+}
+
+async function finSaison(v) {
+  const G = C.G, sc = SCENARIOS[G.clubId], nom = sc.president.nom.split(' ')[0];
+  G.fini = true; persist(true);
+  const txt = {
+    titre: ['CHAMPIONS ! Le district est à vous.', 'Le président pleure dans les bras de Josiane. Momo saute partout. Ce soir, la buvette ne fermera pas.'],
+    disparition: [`Vous finissez ${v.rang}es. Ce n'est pas suffisant.`, 'La mairie récupère le stade. Le club disparaît. Le président range les fanions sans un mot.'],
+    renvoi: [`${v.rang}es à la mi-saison. ${nom} vous convoque.`, `« Je vous avais prévenu, ${esc(civilite(G.coach))}. » Vous êtes ${accord(G.coach, 'renvoyé', 'renvoyée')}.`],
+    fin: [`Fin de saison : vous terminez ${v.rang}es.`, G.clubId === 'staubin' ? 'Le club est sauvé ! Pas de titre, mais la mairie renonce au parking. Le stade vivra.' : 'Pas de titre cette fois. On remet ça l\'an prochain ?'],
+  }[v.raison];
+  await narrate(txt);
+  openPanel(`<h3>${v.gagne ? 'Saison réussie' : 'Fin de l\'aventure'}</h3><p>${txt.join('<br>')}</p><p class="muted">Classement final ou au moment du verdict : ${v.rang}e.</p><div class="row"><button class="btn primary" data-x>Retour à l'écran titre</button></div>`, { close: false });
+  tap($('panel').querySelector('[data-x]'), () => { closeAll(); C.G = null; showTitle(); });
+}
+
+// ------------------------------------------------------------------ boutons du HUD
+initRetour();
+tap($('bEffectif'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranEffectif(); } });
+tap($('bTactique'), async () => { if (!C.busy && C.G) { sfx.menu(); await M.ecranTactique(); persist(); } });
+Tel.init({ persist });
+tap($('bJour'), async () => { if (C.busy || !C.G || C.G.fini) return; sfx.menu(); C.busy = true; try { await finJournee(); } finally { C.busy = false; } });
+tap($('bClassement'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranClassement(); } });
+document.addEventListener('pointerdown', () => unlockAudio(), { capture: true, once: true });
+
+// ------------------------------------------------------------------ écran titre
+async function showTitle() {
+  const slots = await listSlots(), box = $('titleBtns');
+  box.innerHTML = '';
+  slots.forEach((g, i) => {
+    const n = i + 1, b = document.createElement('button');
+    b.className = 'tslot' + (g ? '' : ' vide');
+    if (g) {
+      const c = CLUBS.find(x => x.id === g.clubId), qui = g.coach && !g.coach.defaut ? `${esc(g.coach.prenom)} ${esc(g.coach.nom)}` : `Partie ${n}`;
+      b.innerHTML = `<span class="tav2">${portraitImg(g.coach)}${ecusson(c, 22)}</span><span class="tx"><b>${qui}</b><small>${esc(c.nom)}</small><small>${g.fini ? 'Saison terminée' : `Semaine ${g.semaine + 1}/22 · ${JOURS[g.jour].toLowerCase()}`}${g.semaine || g.fini ? ` · ${S.rang(g.S, g.me)}e` : ''}</small></span><span class="chev">›</span>`;
+      tap(b, () => slotMenu(n, g));
+    } else {
+      b.innerHTML = `<span class="tav2">+</span><span class="tx"><b>Nouvelle saison</b><small>Emplacement ${n} libre</small></span>`;
+      tap(b, () => newGame(n));
+    }
+    box.appendChild(b);
+  });
+  const outils = $('titleOutils'); outils.innerHTML = '';
+  const mr = document.createElement('button');
+  mr.className = 'btn'; mr.textContent = '⚡ Match rapide'; mr.title = 'Débogage : deux équipes de même niveau, moral neutre, rien enregistré';
+  tap(mr, () => lancerMatchRapide());
+  const ia = document.createElement('button');
+  ia.className = 'btn';
+  const lib = () => { const R = IA.reglages(); ia.textContent = `✦ IA : ${!IA.iaActive() ? 'aucune' : R.mode === 'compatible' ? (R.modele || 'ma clé') : R.mode === 'relais' ? 'relais' : 'auto'}`; };
+  lib(); tap(ia, async () => { sfx.menu(); await ecranReglagesIA(); lib(); });
+  outils.append(mr, ia);
+  $('title').classList.add('on');
+  animeScene($('tcv'), () => $('title').classList.contains('on'));
+}
+function slotMenu(n, g) {
+  const c = CLUBS.find(x => x.id === g.clubId), moi = g.coach && !g.coach.defaut;
+  const p = openPanel(`<h3>Partie ${n}</h3><p class="muted">${moi ? `${esc(g.coach.prenom)} ${esc(g.coach.nom)}, ${g.coach.age} ans · ` : ''}${esc(c.nom)}</p><div class="col"><button class="btn primary" id="sGo">Continuer</button><button class="btn" id="sProf">${moi ? 'Modifier mon profil' : 'Créer mon profil d\'entraîneur'}</button><button class="btn danger" id="sDel">Effacer cette partie</button></div>`);
+  tap(p.querySelector('#sGo'), () => { closePanel(); startGame(g); });
+  tap(p.querySelector('#sProf'), async () => {
+    const prof = await ecranProfil(g.coach, { titre: moi ? 'Ton profil' : 'Qui es-tu, coach ?', valider: 'Enregistrer' });
+    if (prof) { g.coach = prof; await saveSlot(g); }
+    showTitle();
+  });
+  tap(p.querySelector('#sDel'), async () => { if (await confirmBox('Effacer définitivement cette partie ?', 'Effacer', 'Annuler')) { await deleteSlot(n); closeAll(); showTitle(); } });
+}
+async function lancerMatchRapide() {
+  const prec = C.G;
+  C.G = S.partieMatchRapide(); C.busy = true;
+  $('title').classList.remove('on');
+  try { await matchRapide(C.G); } finally { C.G = prec; C.busy = false; closeAll(); showTitle(); }
+}
+async function newGame(slot) {
+  const coach = await ecranProfil();
+  if (!coach) return;
+  $('title').classList.remove('on');
+  const id = await M.choixClub();
+  const g = S.nouvellePartie(slot, id);
+  g.coach = coach;
+  await startGame(g, true);
+}
+async function startGame(g, fresh = false) {
+  C.G = g; C.busy = false; pnjCache = null;
+  await askPersistence();
+  $('title').classList.remove('on');
+  W.resize(); W.placer(g.x ?? W.DEPART.x, g.y ?? W.DEPART.y, g.dir || 'up'); M.majHud(); persist(true);
+  if (g.fini) { const v = S.verdict(g); return finSaison(v.fin ? v : { ...v, raison: 'fin', gagne: false }); }
+  if (fresh) {
+    C.busy = true;
+    try {
+      const sc = SCENARIOS[g.clubId], club = S.monClub(g), nom = sc.president.nom.split(' ')[0];
+      const co = g.coach;
+      await narrate([`Premier jour à ${esc(club.nom)}. Le parking est à moitié vide, le club-house sent le café.`]);
+      // le président accueille le coach par son nom
+      const accueil = t => t.replace('Coach… merci d\'être venu.', `${esc(civilite(co))}… merci d'être ${accord(co, 'venu', 'venue')}.`)
+        .replace('Ah, le nouveau coach !', `Ah, ${esc(civilite(co))}, ${accord(co, 'le nouveau', 'la nouvelle')} coach !`)
+        .replace('Bienvenue aux Tilleuls, coach !', `Bienvenue aux Tilleuls, ${esc(co.prenom || 'coach')} !`);
+      await say(sc.intro.map(([w, t]) => [sc.president.nom, co && !co.defaut ? accueil(t) : t]));
+      await say([
+        `Salut ${co?.prenom ? esc(co.prenom) : 'coach'}, moi c\'est Momo, ton adjoint. Bienvenue !`,
+        'Je t\'explique : le match, c\'est le dimanche. Avant, tu as six jours au complexe.',
+        'Sur le terrain, tu me trouves pour les séances : trois par semaine, pas plus.',
+        'Dans ton bureau : le tableau tactique, et l\'écran pour visionner l\'adversaire. Pense à le faire, chaque style a ses faiblesses.',
+        'Au vestiaire, parle aux gars. Et si tu n\'es pas au complexe, ils t\'écrivent : regarde ton téléphone, en haut de l\'écran.',
+        'Important : une journée ne passe pas toute seule. Quand tu as fini ce que tu voulais faire, touche « Finir la journée » en bas de l\'écran. On passe alors au jour suivant.',
+        'Une séance par jour au maximum, et une action de bureau (vidéo ou président). Le dimanche, c\'est match !',
+      ], ADJOINT.nom);
+      const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb);
+    } finally { C.busy = false; }
+  }
+}
+
+async function boot() {
+  $('ver').textContent = 'Prototype · v' + VERSION;
+  C.rng = makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+  W.resize(); W.startLoop();
+  addEventListener('resize', () => W.resize());
+  await showTitle();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
+addEventListener('pagehide', () => persist(true));
+window.addEventListener('error', e => console.error(e.error || e.message));
+boot();
+
+// accès pour les tests automatisés (Playwright) et le débogage
+window.__coach = { C, W, M, S };
