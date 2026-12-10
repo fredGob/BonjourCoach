@@ -1,5 +1,5 @@
 // Écrans de gestion : choix du club, effectif, tactique, classement, scouting.
-import { C, $, tap, esc } from '../ctx.js';
+import { C, $, tap, esc, toast } from '../ctx.js';
 import { sfx } from '../audio.js';
 import { openPanel, closePanel, bind, whenClosed } from './dialogue.js';
 import { ecusson, dot } from './art.js';
@@ -68,9 +68,23 @@ export function estimation(G) {
   const fl = forceEquipe({ onze: lui.onze.map(o => ({ j: pm.club.joueurs.find(x => x.id === o.id), poste: o.poste })), style: lui.style, curseurs: lui.curseurs, formation: lui.formation, maitrise: pm.club.maitrise, jeuEquipe: pm.club.je, adverse: connu ? moi.style : null });
   return { fm, fl, connu, pm };
 }
-// Deux onglets : « Composition » (le onze sur un terrain, le banc, les non convoqués) et « Style de jeu ».
-// Pour échanger : toucher un joueur (il s'allume), puis un autre. Un bandeau rappelle qui est sélectionné.
-let ongletTactique = 'compo';
+// Écran tactique, sur une seule page : en haut le style, la formation et l'orientation, puis le onze sur le terrain,
+// puis les attaques que donne ce style ; le banc et les non convoqués en bas.
+// Toucher un joueur ouvre sa fiche. Appui long : on le prend pour l'échanger (puis on touche l'autre joueur).
+const APPUI_LONG = 450;
+function appuiLong(el, court, long) {
+  let tm = null, depart = null, fait = false;
+  const pos = e => ({ x: e.clientX, y: e.clientY });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => { depart = pos(e); fait = false; clearTimeout(tm); tm = setTimeout(() => { fait = true; tm = null; long(); }, APPUI_LONG); });
+  el.addEventListener('pointermove', e => { if (depart && tm && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10) { clearTimeout(tm); tm = null; depart = null; } });
+  el.addEventListener('pointercancel', () => { clearTimeout(tm); tm = null; depart = null; });
+  el.addEventListener('pointerup', e => {
+    if (tm) { clearTimeout(tm); tm = null; if (depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) <= 10) court(); }
+    depart = null;
+  });
+  el.addEventListener('click', e => { if (e.detail === 0 && !fait) court(); });   // clavier
+}
 export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) {
   const G = C.G, club = monClub(G), t = G.moi;
   let sel = null;
@@ -90,53 +104,55 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) 
     const j = par[o.id], hors = o.poste !== j.poste, nv = Math.round(niveauAuPoste(j, o.poste));
     return `<button class="pion${sel === j.id ? ' sel' : ''}${hors ? ' hors' : ''}" data-id="${j.id}"><span class="pnum">${j.num}</span><span class="pnom">${esc(nomCourt(j))}</span><span class="pniv">${nv}${hors ? ` <small>(${j.poste})</small>` : ''} <span class="pfo" style="background:${formeCouleur(j.forme)}"></span>${moralIcone(j.moral)}</span></button>`;
   };
+  let defile = 0;
   const draw = () => {
     t.banc = bancAuto(club.joueurs, t.onze, t.banc || []);
     const conv = new Set([...t.onze.map(o => o.id), ...t.banc]), tri = (a, b) => POSTE_ORDRE[a.poste] - POSTE_ORDRE[b.poste] || b.niveau - a.niveau;
     const banc = t.banc.map(id => par[id]).sort(tri), nc = club.joueurs.filter(j => !conv.has(j.id)).sort(tri);
-    const est = estimation(G);
-    const pct = est ? Math.round(100 * Math.pow(est.fm.F / est.fl.F, 2.3) / (Math.pow(est.fm.F / est.fl.F, 2.3) + 1)) : 50;
     const lignes = ['ATT', 'MIL', 'DEF', 'GB'].map(po => t.onze.filter(o => o.poste === po));
-    const entete = `<h3>${titre}</h3>
-      <div class="tresume">${dot(pm.club)} <span>${pm.dom ? 'Contre' : 'Chez'} <b>${esc(pm.club.nom)}</b> · ${adv ? chipStyle(adv) : '<span class="muted">style inconnu</span>'}</span></div>
-      ${carteEquipe(G)}
-      <div class="seg tabs"><button data-o="compo" class="${ongletTactique === 'compo' ? 'on' : ''}">Composition</button><button data-o="style" class="${ongletTactique === 'style' ? 'on' : ''}">Style de jeu</button></div>`;
-    let corps;
-    if (ongletTactique === 'compo') {
-      corps = `<div class="seg" style="margin:8px 0">${Object.keys(FORMATIONS).map(f => `<button data-f="${f}" class="${t.formation === f ? 'on' : ''}">${f}</button>`).join('')}</div>
+    const sd = side(G, G.me), coh = Object.fromEntries(CYCLE.map(s => [s, coherence(sd, s)])), meilleur = CYCLE.reduce((m, s) => coh[s] > coh[m] ? s : m, CYCLE[0]);
+    const html = `<h3>${titre}</h3>
+      <div class="tresume">${dot(pm.club)} <div class="tadv">${pm.dom ? 'Contre' : 'Chez'} <b>${esc(pm.club.nom)}</b> · ${adv ? chipStyle(adv) : '<span class="muted">style inconnu</span>'}</div><button class="btn small" id="tAide">?</button></div>
+      <div class="sect">Style</div>
+      <div class="tstyles">${CYCLE.map(s => {
+        const d = adv ? duel(s, adv) : 0;
+        return `<button class="tst${t.style === s ? ' on' : ''}" data-s="${s}" style="--c:${STYLES[s].couleur}"><b>${STYLES[s].court}</b><small>${d > 0 ? '<span class="ok">fort</span>' : d < 0 ? '<span class="ko">faible</span>' : '&nbsp;'}${s === meilleur ? ' ★' : ''}</small></button>`;
+      }).join('')}</div>
+      <div class="trow"><div class="seg">${Object.keys(FORMATIONS).map(f => `<button data-f="${f}" class="${t.formation === f ? 'on' : ''}">${f}</button>`).join('')}</div></div>
+      <div class="trow"><div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div></div>
       <div class="terrain">${lignes.map(l => `<div class="tligne">${l.map(pion).join('')}</div>`).join('')}</div>
-      <div class="row" style="margin:6px 0 0"><button class="btn small" id="tAuto">Onze automatique</button></div>
+      <p class="muted tastuce">Touche un joueur pour sa fiche · appui long pour l'échanger · <button class="lien" id="tAuto">onze automatique</button></p>
+      <div class="sect">Attaques · ${STYLES[t.style].nom}</div>
+      ${carteEquipe(G)}
       <div class="sect">Remplaçants (${NB_REMPLACANTS})</div>
       ${banc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id })).join('')}
-      <div class="sect">Non convoqués (${nc.length})</div>
-      <p class="muted" style="font-size:13px;margin:0 2px 6px">Pas sur la feuille dimanche : leur moral baissera.</p>
-      ${nc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id, extra: j.nonConvoque === G.semaine - 1 ? ' · <span class="bad">déjà écarté la semaine dernière</span>' : '' })).join('')}`;
-    } else {
-      const sdStyle = side(G, G.me), coMax = Math.max(...CYCLE.map(s => Math.round(coherence(sdStyle, s))));
-      corps = `<p style="margin:8px 2px">${connu ? `Ils jouent en ${chipStyle(adv)}.` : 'Leur style est inconnu : visionne leur dernier match sur l\'écran de ton bureau.'}</p>
-      <div class="styles">${CYCLE.map(s => {
-        const m = Math.round(club.maitrise[s]), d = adv ? duel(s, adv) : 0, co = Math.round(coherence(sdStyle, s));
-        return `<button class="stc${t.style === s ? ' on' : ''}" data-s="${s}"><b><span class="pastille" style="background:${STYLES[s].couleur}"></span>${STYLES[s].nom}</b>${adv ? (d > 0 ? '<span class="ok">Fort contre eux</span>' : d < 0 ? '<span class="ko">Faible contre eux</span>' : '<span class="muted">Neutre</span>') : `<span class="muted">Bat : ${battus(s).map(x => STYLES[x].court).join(', ')}</span>`}<div class="mt"><div style="width:${m}%"></div></div><small class="muted">Maîtrise ${m} · talent ${co}${co === coMax ? ' ★' : ''}</small></button>`;
-      }).join('')}<div class="stc" style="font-size:12px"><span class="muted">Chaque style bat les deux suivants :<br>POS → BLO → DIR → CON → PRE → POS</span></div></div>
-      <div class="sect">Orientation</div>
-      <div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div>
-      <p class="muted" style="font-size:13px;margin:6px 2px">Talent : ce que valent tes titulaires dans les attaques de ce style (★ : le style qui leur va le mieux). Offensif : Attaque +6 %, Défense −6 %. Défensif : l'inverse. La formation et le moral de l'équipe jouent aussi sur les stats.</p>`;
-    }
-    const bandeau = sel ? `<div class="tsel"><span><b>${esc(nomCourt(par[sel]))}</b> sélectionné : touche le joueur à échanger.</span><button class="btn small" id="tFiche">Fiche</button><button class="btn small" id="tAnn">Annuler</button></div>` : '';
-    const p = openPanel(entete + corps + bandeau + (bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''), { keep: true, close: !bouton });
-    bind(p, '[data-o]', el => { ongletTactique = el.dataset.o; sel = null; sfx.menu(); draw(); });
-    bind(p, '[data-s]', el => { t.style = el.dataset.s; sfx.menu(); draw(); });
-    bind(p, '[data-or]', el => { t.orientation = el.dataset.or; sfx.menu(); draw(); });
-    bind(p, '[data-f]', el => { t.formation = el.dataset.f; t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze, t.banc); sel = null; sfx.menu(); draw(); });
-    const auto = p.querySelector('#tAuto'); if (auto) tap(auto, () => { t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze); sel = null; sfx.menu(); draw(); });
-    const ann = p.querySelector('#tAnn'); if (ann) tap(ann, () => { sel = null; sfx.menu(); draw(); });
-    const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(sel));
-    bind(p, '.pion, .pl', el => {
-      const id = el.dataset.id;
-      if (!sel || sel === id) { sel = sel === id ? null : id; sfx.menu(); draw(); return; }
-      if (!echanger(sel, id)) { sel = id; draw(); return; }
-      sel = null; sfx.menu(); draw();
+      <div class="sect">Non convoqués (${nc.length}) <small class="muted">· leur moral baissera</small></div>
+      ${nc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id, extra: j.nonConvoque === G.semaine - 1 ? ' · <span class="bad">déjà écarté la semaine dernière</span>' : '' })).join('')}
+      ${sel ? `<div class="tsel"><span>Échanger <b>${esc(nomCourt(par[sel]))}</b> : touche l'autre joueur.</span><button class="btn small" id="tAnn">Annuler</button></div>` : ''}
+      ${bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''}`;
+    const p = openPanel(html, { keep: true, close: !bouton });
+    p.scrollTop = defile;
+    const redraw = () => { defile = p.scrollTop; draw(); };
+    bind(p, '[data-s]', el => { t.style = el.dataset.s; sfx.menu(); redraw(); });
+    bind(p, '[data-or]', el => { t.orientation = el.dataset.or; sfx.menu(); redraw(); });
+    bind(p, '[data-f]', el => { t.formation = el.dataset.f; t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze, t.banc); sel = null; sfx.menu(); redraw(); });
+    tap(p.querySelector('#tAuto'), () => { t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze); sel = null; sfx.menu(); redraw(); });
+    tap(p.querySelector('#tAide'), async () => {
+      openPanel(`<h3>Le style et les attaques</h3><p>Chaque style bat les deux suivants : POS → BLO → DIR → CON → PRE → POS. « fort » / « faible » : contre le style de l'adversaire (s'il est connu : visionne son dernier match au bureau).</p>
+        <p>★ : le style qui va le mieux à tes titulaires (leur talent dans ses attaques). La maîtrise, travaillée à l'entraînement, renforce ses attaques.</p>
+        <p>Offensif : Attaque +6 %, Défense −6 % ; défensif : l'inverse. La formation et le moral jouent aussi.</p>`, { top: true });
+      await whenClosed(true);
     });
+    const ann = p.querySelector('#tAnn'); if (ann) tap(ann, () => { sel = null; sfx.menu(); redraw(); });
+    p.querySelectorAll('.pion, .pl').forEach(el => appuiLong(el,
+      () => {
+        const id = el.dataset.id;
+        if (!sel) { ficheJoueur(id); return; }
+        if (sel === id) { sel = null; sfx.menu(); redraw(); return; }
+        if (!echanger(sel, id)) { toast('Échange impossible entre ces deux joueurs.'); return; }
+        sel = null; sfx.menu(); redraw();
+      },
+      () => { sel = el.dataset.id; if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) { /* rien */ } sfx.menu(); redraw(); }));
     const go = p.querySelector('#tGo'); if (go) tap(go, () => { sfx.menu(); closePanel(); });
   };
   draw();
@@ -148,9 +164,9 @@ export function carteEquipe(G) {
   const sd = side(G, G.me), st = statsEquipe(sd), t = G.moi;
   const barre = (nom, cle) => `<div class="cstat"><span>${nom}</span><div class="cb"><div style="width:${Math.min(100, st[cle])}%"></div></div><b>${st[cle]}</b>${pctB(st.bonus[cle])}</div>`;
   return `<div class="carte">
-    <div class="ctete"><span class="chip" style="background:${STYLES[t.style].couleur}">${STYLES[t.style].nom}</span><span>${t.formation} · ${ORIENTATIONS[t.orientation || 'equilibre'].nom} · moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
+    <div class="ctete"><span>Maîtrise ${Math.round(monClub(G).maitrise[t.style])} · moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
     ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}
-    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = talent(sd, a); return `<div><b>${a.nom}</b><small>${a.p ? `Puissance ${a.p} · réussite ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}` : 'Statut'} · ${a.desc}</small></div>`; }).join('')}</div>
+    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = talent(sd, a); return `<div><b>${a.nom}</b><small>${a.p ? `Puissance ${a.p} · ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}` : `Statut · ${Math.round(100 * a.prec)} %`}<br>${a.desc}</small></div>`; }).join('')}</div>
   </div>`;
 }
 const fmt = x => `<span class="${x > 0.001 ? 'good' : x < -0.001 ? 'bad' : 'muted'}">${x >= 0 ? '+' : ''}${Math.round(x * 100)} %</span>`;

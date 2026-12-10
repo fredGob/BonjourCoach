@@ -75,6 +75,13 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.16 : écran tactique sur une page
+
+Plus d'onglets : en haut le style (5 boutons : « fort » / « faible » contre l'adversaire connu, ★ = style qui va le mieux aux
+titulaires), la formation et l'orientation ; puis le onze sur le terrain ; puis les attaques du style (avec Attaque, Défense,
+Vitesse) ; puis remplaçants et non convoqués. Toucher un joueur ouvre sa fiche ; appui long (0,45 s) le prend pour l'échanger,
+on touche ensuite l'autre joueur (`appuiLong` dans `menus.js`). Explications derrière le bouton « ? ».
+
 ## v0.15 : notes de district, réussite en duel
 
 - **Notes** : un joueur de niveau 50 a 9/20 de base (`BASE` 45 dans `qualites.js`), points forts de poste ×1,3 (+2 à +3),
