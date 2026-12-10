@@ -19,7 +19,7 @@ export function infosJoueur(G, j) {
     fatigue: j.forme >= 85 ? 'frais physiquement' : j.forme >= 65 ? 'un peu fatigué' : 'très fatigué',
     moral: MORAL[j.moral].toLowerCase(),
     temps_de_jeu: G.semaine === 0 ? 'aucun match officiel encore' : `${j.matchs} match(s) joué(s) sur ${G.semaine}, ${j.buts} but(s)${notes.length ? `, dernières notes ${notes.join(', ')}/10` : ''}`,
-    statut: statutJoueur(G, j), caractere: p.caractere, metier: p.metier,
+    statut: statutJoueur(G, j), caractere: p.caractere, metier: p.metier, age: p.age,
     souvenirs_avec_le_coach: (j.souv || []).length ? j.souv : 'aucune discussion marquante pour l\'instant',
     deja_parle_cette_semaine: j.parle === G.semaine,
   };

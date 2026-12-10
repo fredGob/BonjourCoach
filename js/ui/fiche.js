@@ -22,8 +22,7 @@ const GROUPES = [
 ];
 const GARDIEN = ['Gardien', [['reflexes', 'Réflexes'], ['mains', 'Jeu de mains']]];
 
-function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
-export const age = j => 18 + (hash(j.id + 'âge') % 17);       // de 18 à 34 ans, toujours le même
+export const age = j => personnalite(j).age;      // toujours le même, cohérent avec le métier
 
 function statut(G, j) {
   const t = G.moi;

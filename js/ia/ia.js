@@ -146,8 +146,20 @@ Réponds uniquement en JSON : {"lignes": ["phrase 1", "phrase 2"]} (1 à 3 phras
 
 // caractère d'un joueur, stable pour toute la partie (tiré de son identifiant)
 const CARACTERES = ['blagueur, chambreur', 'timide, parle peu', 'râleur mais généreux sur le terrain', 'leader, parle fort', 'fêtard, toujours en retard', 'sérieux, très appliqué', 'anxieux, doute de lui', 'ambitieux, veut monter de niveau', 'père de famille, peu de temps', 'jeune et impatient'];
-const METIERS = ['plombier', 'étudiant en STAPS', 'infirmier de nuit', 'commercial', 'boulanger', 'agent de la mairie', 'chauffeur livreur', 'électricien', 'prof de sport', 'cuisinier', 'magasinier', 'apprenti mécanicien'];
+// Métiers d'un club de district (choix de Fred : variés et réalistes). Il y en a plus que de joueurs dans un effectif,
+// et deux joueurs qui se suivent ont toujours des métiers différents : pas deux fois le même métier dans une équipe.
+const METIERS = ['maçon', 'plombier', 'électricien', 'boulanger', 'cuisinier', 'serveur', 'chauffeur livreur', 'magasinier', 'cariste',
+  'commercial', 'agent de la mairie', 'prof d\'EPS', 'prof des écoles', 'infirmier de nuit', 'aide-soignant', 'pompier', 'gendarme',
+  'étudiant en STAPS', 'étudiant en BTS', 'apprenti mécanicien', 'carreleur', 'peintre en bâtiment', 'agriculteur', 'caissier',
+  'vendeur en magasin de sport', 'technicien fibre', 'comptable', 'conducteur de bus', 'animateur périscolaire', 'jardinier de la ville'];
+const JEUNES = ['étudiant en STAPS', 'étudiant en BTS', 'apprenti mécanicien', 'animateur périscolaire'];
+const PAS = 7;      // premier avec 30 : les 18 joueurs d'un club (numéros qui se suivent) tombent sur 18 métiers différents
 export function personnalite(j) {
   let h = 0; for (const c of j.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return { caractere: CARACTERES[h % CARACTERES.length], metier: METIERS[(h >>> 4) % METIERS.length] };
+  const i = j.id.lastIndexOf('-'), club = j.id.slice(0, i), n = parseInt(j.id.slice(i + 1), 10) || 0;
+  let hc = 0; for (const c of club) hc = (hc * 31 + c.charCodeAt(0)) >>> 0;
+  const metier = METIERS[(hc + n * PAS) % METIERS.length];
+  const g = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0, jeune = JEUNES.includes(metier);
+  const age = jeune ? 18 + g % 6 : 20 + g % 15;      // étudiants et apprentis : 18 à 23 ans ; les autres : 20 à 34 ans
+  return { caractere: CARACTERES[h % CARACTERES.length], metier, age };
 }
