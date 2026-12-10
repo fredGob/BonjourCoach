@@ -6,6 +6,9 @@ export const QUALITES = [['pace', 'vitesse', 'Vitesse'], ['accel', 'acceleration
   ['anticipation', 'anticipation', 'Anticipation'], ['decisions', 'lucidite', 'Lucidité'], ['composure', 'sang_froid', 'Sang-froid'], ['workRate', 'volume_de_course', 'Volume de course'], ['aggression', 'agressivite', 'Agressivité'],
   ['flair', 'gout_du_risque', 'Goût du risque'], ['heading', 'jeu_de_tete', 'Jeu de tête'], ['offBall', 'appels', 'Appels de balle'], ['reflexes', 'reflexes', 'Réflexes'], ['handling', 'mains', 'Jeu de mains']];
 export const ECHELLE = 2.2;
+// note de base (sur 100 ; la fiche l'affiche sur 20) d'un joueur de niveau 50 : 45, soit 9/20, un joueur de district moyen
+export const BASE = 45;
+const FORT = 1.3;   // les points forts et faibles de poste sont un peu plus marqués (+2 à +3 sur 20)
 // profil par poste : écart à la note de base, qualité par qualité
 const PROFIL = {
   GB: { reflexes: 10, handling: 10, positioning: 4, composure: 2, pace: -12, accel: -8, dribbling: -22, finishing: -35, longShots: -25, offBall: -25, tackling: -15, flair: -15, heading: -8 },
@@ -14,7 +17,7 @@ const PROFIL = {
   ATT: { finishing: 10, offBall: 10, pace: 5, accel: 5, dribbling: 5, composure: 3, tackling: -15, positioning: -8, workRate: -3 },
 };
 // qualités travaillées par l'« école » du club (style dans lequel le joueur a été formé) : +ECOLE
-const ECOLE = 7;
+const ECOLE = +(globalThis.process?.env?.BC_ECOLE) || 5;
 const QUALITES_ECOLE = {
   possession: ['passing', 'firstTouch', 'vision', 'composure'],
   bloc: ['positioning', 'heading', 'tackling', 'composure'],
@@ -30,12 +33,12 @@ const borne = v => Math.max(5, Math.min(99, Math.round(v)));
 // renvoie { vitesse, passe, … } (clés françaises)
 // sansEcole : qualités « de base », pour les notes d'équipe (l'école ne compte que dans le talent des attaques)
 export function qualites(j, coef = 1, sansEcole = false) {
-  const eff = j.niveau * (0.85 + 0.15 * (j.forme ?? 100) / 100), base = 70 + ECHELLE * (eff - 50) + 45 * (coef - 1), pr = PROFIL[j.poste] || {};
+  const eff = j.niveau * (0.85 + 0.15 * (j.forme ?? 100) / 100), base = BASE + ECHELLE * (eff - 50) + 45 * (coef - 1), pr = PROFIL[j.poste] || {};
   const notes = {};
   for (const [cle, fichier] of QUALITES) {
     const perso = (hash(j.id + cle) - 0.5) * 10;      // ±5 : chaque joueur a ses points forts
-    let v = base + (pr[cle] || 0) + perso + (!sansEcole && j.ecole && QUALITES_ECOLE[j.ecole]?.includes(cle) ? ECOLE : 0);
-    if (j.poste !== 'GB' && GARDIEN_SEUL.includes(cle)) v = 20 + perso;
+    let v = base + (pr[cle] || 0) * FORT + perso + (!sansEcole && j.ecole && QUALITES_ECOLE[j.ecole]?.includes(cle) ? ECOLE : 0);
+    if (j.poste !== 'GB' && GARDIEN_SEUL.includes(cle)) v = 12 + perso;
     notes[fichier] = borne(v);
   }
   return notes;

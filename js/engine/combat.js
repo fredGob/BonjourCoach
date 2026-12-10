@@ -23,32 +23,32 @@ export const ATTAQUES = {
   possession: [
     { id: 'uneDeux', nom: 'Une-deux', p: 45, prec: 1, desc: 'Jeu court, sûr.' },
     { id: 'entreLignes', nom: 'Jeu entre les lignes', p: 55, prec: 0.8, desc: 'La passe qui casse les lignes.' },
-    { id: 'tourner', nom: 'Faire tourner', p: 0, prec: 1, effet: { cible: 'eux', vit: -1, def: -1 }, desc: 'Ils courent après le ballon : leur Vitesse et leur Défense baissent.' },
-    { id: 'temporiser', nom: 'Temporiser', p: 0, prec: 1, effet: { soin: 15, cible: 'nous', def: 1 }, desc: 'On garde le ballon et on souffle : +15 PV et notre Défense monte.' },
+    { id: 'tourner', nom: 'Faire tourner', p: 0, prec: 0.9, effet: { cible: 'eux', vit: -1, def: -1 }, desc: 'Ils courent après le ballon : leur Vitesse et leur Défense baissent.' },
+    { id: 'temporiser', nom: 'Temporiser', p: 0, prec: 0.9, effet: { soin: 15, cible: 'nous', def: 1 }, desc: 'On garde le ballon et on souffle : +15 PV et notre Défense monte.' },
   ],
   bloc: [
     { id: 'relance', nom: 'Relance longue', p: 45, prec: 1, desc: 'On se dégage proprement.' },
     { id: 'cpa', nom: 'Coup de pied arrêté', p: 55, prec: 0.8, desc: 'La combinaison travaillée à l\'entraînement.' },
-    { id: 'compact', nom: 'Bloc compact', p: 0, prec: 1, effet: { cible: 'nous', def: 2 }, desc: 'On ferme tout : notre Défense monte de 2 crans.' },
-    { id: 'casser', nom: 'Casser le rythme', p: 0, prec: 1, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Fautes malines, jeu haché : leur Attaque et leur Vitesse baissent.' },
+    { id: 'compact', nom: 'Bloc compact', p: 0, prec: 0.9, effet: { cible: 'nous', def: 2 }, desc: 'On ferme tout : notre Défense monte de 2 crans.' },
+    { id: 'casser', nom: 'Casser le rythme', p: 0, prec: 0.9, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Fautes malines, jeu haché : leur Attaque et leur Vitesse baissent.' },
   ],
   direct: [
     { id: 'deuxieme', nom: 'Deuxième ballon', p: 45, prec: 1, desc: 'On gagne la seconde balle.' },
     { id: 'balLong', nom: 'Ballon long', p: 65, prec: 0.6, desc: 'Par-dessus tout le monde : plus fort, mais plus souvent raté.' },
-    { id: 'impact', nom: 'Impact physique', p: 0, prec: 1, effet: { cible: 'eux', def: -2 }, desc: 'On rentre dans les duels : leur Défense baisse de 2 crans.' },
-    { id: 'jouerVite', nom: 'Jouer vite', p: 0, prec: 1, effet: { cible: 'nous', vit: 2 }, desc: 'Touches rapides, coups francs vite joués : notre Vitesse monte de 2 crans.' },
+    { id: 'impact', nom: 'Impact physique', p: 0, prec: 0.9, effet: { cible: 'eux', def: -2 }, desc: 'On rentre dans les duels : leur Défense baisse de 2 crans.' },
+    { id: 'jouerVite', nom: 'Jouer vite', p: 0, prec: 0.9, effet: { cible: 'nous', vit: 2 }, desc: 'Touches rapides, coups francs vite joués : notre Vitesse monte de 2 crans.' },
   ],
   contre: [
     { id: 'recup', nom: 'Récupération', p: 45, prec: 1, desc: 'On vole le ballon et on part.' },
     { id: 'eclair', nom: 'Contre éclair', p: 65, prec: 0.6, desc: 'Trois passes, but : plus fort, mais plus souvent raté.' },
-    { id: 'laisserVenir', nom: 'Laisser venir', p: 0, prec: 1, effet: { cible: 'nous', att: 2 }, desc: 'On attend le bon moment : notre Attaque monte de 2 crans.' },
-    { id: 'repli', nom: 'Repli express', p: 0, prec: 1, effet: { cible: 'nous', def: 1, vit: 1 }, desc: 'Tout le monde derrière le ballon : notre Défense et notre Vitesse montent.' },
+    { id: 'laisserVenir', nom: 'Laisser venir', p: 0, prec: 0.9, effet: { cible: 'nous', att: 2 }, desc: 'On attend le bon moment : notre Attaque monte de 2 crans.' },
+    { id: 'repli', nom: 'Repli express', p: 0, prec: 0.9, effet: { cible: 'nous', def: 1, vit: 1 }, desc: 'Tout le monde derrière le ballon : notre Défense et notre Vitesse montent.' },
   ],
   pressing: [
     { id: 'pressing', nom: 'Pressing haut', p: 45, prec: 1, effet: { cible: 'eux', vit: -1, chance: 0.3 }, desc: 'On étouffe la relance. 30 % de chance de baisser leur Vitesse.' },
     { id: 'contrePressing', nom: 'Contre-pressing', p: 55, prec: 0.8, desc: 'Ballon perdu, ballon repris dans la foulée.' },
-    { id: 'harceler', nom: 'Harceler', p: 0, prec: 1, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Leur Attaque et leur Vitesse baissent.' },
-    { id: 'intensite', nom: 'Intensité', p: 0, prec: 1, effet: { cible: 'nous', vit: 1, att: 1 }, desc: 'On accélère : notre Vitesse et notre Attaque montent.' },
+    { id: 'harceler', nom: 'Harceler', p: 0, prec: 0.9, effet: { cible: 'eux', att: -1, vit: -1 }, desc: 'Leur Attaque et leur Vitesse baissent.' },
+    { id: 'intensite', nom: 'Intensité', p: 0, prec: 0.9, effet: { cible: 'nous', vit: 1, att: 1 }, desc: 'On accélère : notre Vitesse et notre Attaque montent.' },
   ],
 };
 export const CRAN_MAX = 3;           // une statistique monte ou baisse de 3 crans au plus
@@ -67,12 +67,16 @@ export const FORM_BONUS = {
 };
 
 export function joueur(side, id) { return side.club.joueurs.find(j => j.id === id); }
+// le combat compte les qualités sur l'échelle « professionnelle » (+25) : les notes affichées ont été abaissées pour le district,
+// mais les rapports de force entre équipes restent ceux qui ont été équilibrés
+const DECALE = 25;
+function qc(j, coef = 1, sansEcole = false) { const q = qualites(j, coef, sansEcole), r = {}; for (const c in q) r[c] = q[c] + DECALE; return r; }
 const moy = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // statistiques d'une équipe à partir de ses 11 titulaires ; détail des bonus pour l'affichage
 export function statsEquipe(side) {
-  const notes = side.onze.map(o => { const j = joueur(side, o.id); return { o, q: qualites(j, 1, true), hp: j.poste === o.poste ? 1 : 0.85, j }; });
+  const notes = side.onze.map(o => { const j = joueur(side, o.id); return { o, q: qc(j, 1, true), hp: j.poste === o.poste ? 1 : 0.85, j }; });
   const de = (postes, cles) => moy(notes.filter(n => postes.includes(n.o.poste)).map(n => n.hp * moy(cles.map(c => n.q[c]))));
   const base = {
     att: 0.6 * de(['ATT'], ['finition', 'appels', 'dribble']) + 0.4 * de(['MIL'], ['passe', 'vision', 'frappe_de_loin']),
@@ -87,10 +91,35 @@ export function statsEquipe(side) {
   return { ...st, base, bonus, moral };
 }
 
+// moyenne de qualités des joueurs de certaines lignes
+function groupe(side, G, ecole = true) {
+  const v = side.onze.filter(o => G.l.includes(o.poste)).map(o => { const j = joueur(side, o.id), q = qc(j, 1, !ecole); return (j.poste === o.poste ? 1 : 0.85) * moy(G.q.map(c => q[c])); });
+  return v.length ? moy(v) : 30;
+}
+// équipe neutre (niveau 50, sans école) : sert de référence pour retirer les écarts dus aux profils de poste
+let NEUTRES = null;
+function neutres() {
+  if (NEUTRES) return NEUTRES;
+  const postes = ['GB', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT'];
+  NEUTRES = [];
+  for (let n = 0; n < 6; n++) { const js = postes.map((poste, i) => ({ id: `neutre-${n}-${i}`, poste, niveau: 52, forme: 100 })); NEUTRES.push({ club: { joueurs: js }, onze: js.map(j => ({ id: j.id, poste: j.poste })) }); }
+  return NEUTRES;
+}
+const REF = new Map();
+const reference = (cle, G) => { if (!REF.has(cle)) REF.set(cle, moy(neutres().map(sd => groupe(sd, G)))); return REF.get(cle); };
+// bonus de réussite (en points de %) : notre talent pour l'attaque contre les qualités des défenseurs concernés
+const DUEL_PENTE = +env.BC_DUEL || 0.005, DUEL_MAX = 0.15;
+export function duelReussite(M, k, a) {
+  const s = M.sides[k], adv = M.sides[1 - k];
+  let ecart;
+  if (TALENT[a.id] && DUEL[a.id]) ecart = (groupe(s, TALENT[a.id]) - reference('t' + a.id, TALENT[a.id])) - (groupe(adv, DUEL[a.id]) - reference('d' + a.id, DUEL[a.id]));
+  else ecart = groupe(s, STATUT) - reference('statut', STATUT);
+  return clamp(ecart * DUEL_PENTE, -DUEL_MAX, DUEL_MAX);
+}
 // talent d'une équipe pour une attaque (même échelle que l'Attaque) : moyenne des qualités utiles des joueurs des lignes concernées
 export function talent(side, a) {
   const T = TALENT[a.id]; if (!T) return null;
-  const v = side.onze.filter(o => T.l.includes(o.poste)).map(o => { const j = joueur(side, o.id), q = qualites(j); return (j.poste === o.poste ? 1 : 0.85) * moy(T.q.map(c => q[c])); });
+  const v = side.onze.filter(o => T.l.includes(o.poste)).map(o => { const j = joueur(side, o.id), q = qc(j); return (j.poste === o.poste ? 1 : 0.85) * moy(T.q.map(c => q[c])); });
   return v.length ? moy(v) - (decalage()[a.id] || 0) : 50;
 }
 // les profils de poste rendent certaines attaques « naturellement » plus fortes (les milieux passent bien) :
@@ -106,7 +135,7 @@ function decalage() {
     const v = [];
     for (let n = 0; n < 6; n++) {
       const js = neutres.slice(n * 11, n * 11 + 11), sd = { club: { joueurs: js }, onze: js.map(j => ({ id: j.id, poste: j.poste })) };
-      v.push(moy(sd.onze.filter(o => TALENT[id].l.includes(o.poste)).map(o => { const q = qualites(joueur(sd, o.id)); return moy(TALENT[id].q.map(c => q[c])); })));
+      v.push(moy(sd.onze.filter(o => TALENT[id].l.includes(o.poste)).map(o => { const q = qc(joueur(sd, o.id)); return moy(TALENT[id].q.map(c => q[c])); })));
     }
     brut[id] = moy(v);
   }
@@ -141,12 +170,12 @@ const RECUP_MT = 12;                 // souffle récupéré à la mi-temps
 export const souffle = (M, k) => moy(M.sides[k].onze.map(o => M.souffle[o.id] ?? 100));
 // réussite d'une attaque : sa précision, abaissée par la fatigue (à 50 de souffle : −20 %)
 const FATIGUE = +env.BC_FAT || 0.4;
-export const reussite = (M, k, a) => a.prec * (1 - FATIGUE * (1 - souffle(M, k) / 100));
-// chaque attaque fatigue les 11 ; l'endurance limite la perte (endurance 70 : ~2,2 par attaque)
+export const reussite = (M, k, a) => clamp(a.prec + duelReussite(M, k, a), 0.2, 1) * (1 - FATIGUE * (1 - souffle(M, k) / 100));
+// chaque attaque fatigue les 11 ; l'endurance limite la perte (endurance 70 sur l'échelle du combat : 75 % de PERTE par attaque)
 function fatiguer(M, k, a) {
   const s = M.sides[k], c = COUT[a.id] ?? 1;
   for (const o of s.onze) {
-    const end = qualites(joueur(s, o.id)).endurance;
+    const end = qc(joueur(s, o.id)).endurance;
     M.souffle[o.id] = Math.max(0, (M.souffle[o.id] ?? 100) - PERTE * c * Math.max(0.3, 1.45 - end / 100));
   }
 }
@@ -165,6 +194,21 @@ export const TALENT = {
   pressing: { l: ['ATT', 'MIL'], q: ['volume_de_course', 'agressivite'] },
   contrePressing: { l: ['MIL', 'ATT'], q: ['anticipation', 'volume_de_course', 'tacle'] },
 };
+// duel : qui défend contre chaque attaque, avec quelles qualités (pour la réussite)
+export const DUEL = {
+  uneDeux: { l: ['MIL'], q: ['tacle', 'anticipation'] },
+  entreLignes: { l: ['DEF', 'MIL'], q: ['placement', 'anticipation'] },
+  relance: { l: ['ATT', 'MIL'], q: ['volume_de_course', 'agressivite'] },
+  cpa: { l: ['DEF', 'GB'], q: ['jeu_de_tete', 'placement'] },
+  deuxieme: { l: ['MIL'], q: ['agressivite', 'anticipation'] },
+  balLong: { l: ['DEF'], q: ['jeu_de_tete', 'placement'] },
+  recup: { l: ['MIL'], q: ['prise_de_balle', 'sang_froid'] },
+  eclair: { l: ['DEF'], q: ['vitesse', 'placement'] },
+  pressing: { l: ['DEF', 'GB'], q: ['sang_froid', 'passe'] },
+  contrePressing: { l: ['MIL'], q: ['sang_froid', 'prise_de_balle'] },
+};
+// les attaques de statut réussissent selon la lucidité et la vision de l'équipe (milieux et défenseurs)
+const STATUT = { l: ['MIL', 'DEF'], q: ['lucidite', 'vision'] };
 // fatigue : ce que coûte une attaque en souffle (1 = normal) ; les styles qui courent beaucoup coûtent plus
 const COUT = { pressing: 1.5, harceler: 1.5, intensite: 1.6, contrePressing: 1.3, jouerVite: 1.3, eclair: 1.2, temporiser: 0.3, compact: 0.6, laisserVenir: 0.6 };
 
@@ -235,7 +279,7 @@ function agir(M, k, a, out) {
 function but(M, k, min, out) {
   const s = M.sides[k], rng = M.rng;
   const poids = { ATT: 5, MIL: 2.2, DEF: 0.6, GB: 0 };
-  const tid = rng.weighted(s.onze.map(o => [o.id, (poids[o.poste] || 0.3) * Math.pow(qualites(joueur(s, o.id)).finition / 70, 2)]));
+  const tid = rng.weighted(s.onze.map(o => [o.id, (poids[o.poste] || 0.3) * Math.pow(qc(joueur(s, o.id)).finition / 70, 2)]));
   const pid = rng.chance(0.75) ? rng.weighted(s.onze.filter(o => o.id !== tid).map(o => [o.id, { ATT: 2, MIL: 3.5, DEF: 1, GB: 0.1 }[o.poste] || 0.3])) : null;
   M.score[k]++; M.stats[tid].buts++; if (pid) M.stats[pid].passes++;
   M.ko[1 - k]++; M.pv[1 - k] = PV_MAX;

@@ -75,6 +75,16 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.15 : notes de district, réussite en duel
+
+- **Notes** : un joueur de niveau 50 a 9/20 de base (`BASE` 45 dans `qualites.js`), points forts de poste ×1,3 (+2 à +3),
+  école +5. Saint-Aubin : médiane 8/20 ; Montclar : 10/20, 17 au mieux. Le combat compte les qualités +25 (`DECALE` dans
+  `combat.js`) pour garder les rapports de force équilibrés.
+- **Réussite** = précision de l'attaque + duel (talent de nos joueurs pour l'attaque contre les qualités des défenseurs concernés,
+  `DUEL`, ±15 points au plus, 0,5 point par point d'écart), puis fatigue. Attaques de statut : 90 % + lucidité et vision des
+  milieux et défenseurs. Références prises sur une équipe neutre de niveau 52.
+- Équilibrage : ≈ 2 buts par match équilibré ; Saint-Aubin top 4 dans ~45 % des saisons en contrant chaque adversaire.
+
 ## v0.13.2 : super efficace qui se voit
 
 Fred : sa meilleure attaque « super efficace » faisait moins mal que l'attaque « peu efficace » d'une équipe de même niveau.

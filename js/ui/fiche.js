@@ -13,7 +13,7 @@ const POSTES = { GB: 'Gardien', DEF: 'Défenseur', MIL: 'Milieu', ATT: 'Attaquan
 const moralIcone = m => ['😞', '🙁', '😐', '🙂', '😄'][m];
 const formeCouleur = f => f >= 85 ? '#6fae6a' : f >= 65 ? '#c8b040' : '#c8584a';
 const couleurNote = n => n >= 8 ? '#6fae6a' : n >= 6.5 ? '#a8c870' : n >= 5.5 ? '#d8b040' : '#e07a6a';
-const couleurQ = v => v >= 15 ? '#8fd08a' : v >= 12 ? '#c8d070' : v >= 9 ? '#e0b050' : '#e07a6a';
+const couleurQ = v => v >= 13 ? '#8fd08a' : v >= 10 ? '#c8d070' : v >= 7 ? '#e0b050' : '#e07a6a';
 // les qualités, rangées comme dans un carnet d'entraîneur (clés du fichier des équipes du moteur)
 const GROUPES = [
   ['Physique', [['vitesse', 'Vitesse'], ['acceleration', 'Accélération'], ['endurance', 'Endurance'], ['volume_de_course', 'Volume de course'], ['agressivite', 'Agressivité'], ['jeu_de_tete', 'Jeu de tête']]],
