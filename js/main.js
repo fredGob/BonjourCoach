@@ -21,7 +21,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.21.1';
+export const VERSION = '0.22';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -210,7 +210,7 @@ async function proposerRepas(G) {
 
 async function president() {
   const G = C.G, sc = SCENARIOS[G.clubId], nom = sc.president.nom.split(' ')[0], r = S.rang(G.S, G.me);
-  const etat = G.semaine === 0 ? 'On attaque bientôt. Je compte sur vous.'
+  const etat = G.semaine === (G.depart || 0) ? 'La reprise arrive. Je compte sur vous.'
     : r === 1 ? 'Premiers ! Continuez comme ça, coach.'
     : r <= (sc.echec?.max || 3) ? `${r}es. C'est bien, mais je veux mieux.`
     : `${r}es… Il va falloir réagir, coach.`;
@@ -315,7 +315,7 @@ async function finSaison(v) {
   const txt = {
     titre: ['CHAMPIONS ! Le district est à vous.', 'Le président pleure dans les bras de Josiane. Momo saute partout. Ce soir, la buvette ne fermera pas.'],
     disparition: [`Vous finissez ${v.rang}es. Ce n'est pas suffisant.`, 'La mairie récupère le stade. Le club disparaît. Le président range les fanions sans un mot.'],
-    renvoi: [`${v.rang}es à la mi-saison. ${nom} vous convoque.`, `« Je vous avais prévenu, ${esc(civilite(G.coach))}. » Vous êtes ${accord(G.coach, 'renvoyé', 'renvoyée')}.`],
+    renvoi: [`Vous finissez ${v.rang}es. ${nom} vous convoque.`, `« Je vous avais prévenu, ${esc(civilite(G.coach))}. » Vous êtes ${accord(G.coach, 'renvoyé', 'renvoyée')}.`],
     fin: [`Fin de saison : vous terminez ${v.rang}es.`, G.clubId === 'staubin' ? 'Le club est sauvé ! Pas de titre, mais la mairie renonce au parking. Le stade vivra.' : 'Pas de titre cette fois. On remet ça l\'an prochain ?'],
   }[v.raison];
   await narrate(txt);
@@ -350,7 +350,7 @@ async function showTitle() {
     b.className = 'tslot' + (g ? '' : ' vide');
     if (g) {
       const c = CLUBS.find(x => x.id === g.clubId), qui = g.coach && !g.coach.defaut ? `${esc(g.coach.prenom)} ${esc(g.coach.nom)}` : `Partie ${n}`;
-      b.innerHTML = `<span class="tav2">${portraitImg(g.coach)}${ecusson(c, 22)}</span><span class="tx"><b>${qui}</b><small>${esc(c.nom)}</small><small>${g.fini ? 'Saison terminée' : `Semaine ${g.semaine + 1}/22 · ${JOURS[g.jour].toLowerCase()}`}${g.semaine || g.fini ? ` · ${S.rang(g.S, g.me)}e` : ''}</small></span><span class="chev">›</span>`;
+      b.innerHTML = `<span class="tav2">${portraitImg(g.coach)}${ecusson(c, 22)}</span><span class="tx"><b>${qui}</b><small>${esc(c.nom)}</small><small>${g.fini ? 'Saison terminée' : `Journée ${g.semaine + 1}/${g.S.cal.length} · ${JOURS[g.jour].toLowerCase()}`}${g.semaine || g.fini ? ` · ${S.rang(g.S, g.me)}e` : ''}</small></span><span class="chev">›</span>`;
       tap(b, () => slotMenu(n, g));
     } else {
       b.innerHTML = `<span class="tav2">+</span><span class="tx"><b>Nouvelle saison</b><small>Emplacement ${n} libre</small></span>`;
@@ -388,11 +388,12 @@ async function lancerMatchRapide() {
   try { await matchRapide(C.G); } finally { C.G = prec; C.busy = false; closeAll(); showTitle(); }
 }
 async function newGame(slot) {
-  const coach = await ecranProfil();
-  if (!coach) return;
+  const prof = await ecranProfil(null, { difficultes: S.DIFFICULTES });
+  if (!prof) return;
+  const { difficulte, ...coach } = prof;
   $('title').classList.remove('on');
   const id = await M.choixClub();
-  const g = S.nouvellePartie(slot, id);
+  const g = S.nouvellePartie(slot, id, undefined, { difficulte });
   g.coach = coach;
   await startGame(g, true);
 }
@@ -407,7 +408,8 @@ async function startGame(g, fresh = false) {
     try {
       const sc = SCENARIOS[g.clubId], club = S.monClub(g), nom = sc.president.nom.split(' ')[0];
       const co = g.coach;
-      await narrate([`Premier jour à ${esc(club.nom)}. Le parking est à moitié vide, le club-house sent le café.`]);
+      await narrate([`Premier jour à ${esc(club.nom)}. Le parking est à moitié vide, le club-house sent le café.`,
+        ...(g.depart ? [`C'est la trêve. Votre prédécesseur est parti après ${g.depart} journées : ${esc(club.court)} est ${S.rang(g.S, g.me)}e. Il reste ${g.S.cal.length - g.depart} matchs.`] : [])]);
       // le président accueille le coach par son nom
       const accueil = t => t.replace('Coach… merci d\'être venu.', `${esc(civilite(co))}… merci d'être ${accord(co, 'venu', 'venue')}.`)
         .replace('Ah, le nouveau coach !', `Ah, ${esc(civilite(co))}, ${accord(co, 'le nouveau', 'la nouvelle')} coach !`)

@@ -8,7 +8,7 @@ import { noter, finirMatch } from '../js/engine/combat.js';
 const [club = 'staubin', strat = 'contre', N = '40', et = '2'] = process.argv.slice(2);
 const places = [], buts = []; let nuls00 = 0;
 for (let s = 0; s < +N; s++) {
-  const G = W.nouvellePartie(1, club, 1000 + s), rng = makeRng(77 + s);
+  const G = W.nouvellePartie(1, club, 1000 + s, { difficulte: process.env.BC_DIFF || 'normal' }), rng = makeRng(77 + s);
   while (!G.fini) {
     const pm = W.prochainMatch(G), adv = pm.club.style;
     const me = W.monClub(G);

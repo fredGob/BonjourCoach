@@ -10,7 +10,7 @@ import { EFFETS } from '../js/ia/ia.js';
 
 test('chaque joueur a une scène complète à chaque semaine de la saison', () => {
   for (const club of ['staubin', 'montclar', 'tilleuls']) {
-    const G = W.nouvellePartie(1, club, 42), rng = makeRng(7), vus = new Set();
+    const G = W.nouvellePartie(1, club, 42, { miSaison: false }), rng = makeRng(7), vus = new Set();
     while (!G.fini) {
       for (const j of W.monClub(G).joueurs) for (const canal of ['sms', 'vestiaire']) for (const cas of [null, 'initiative', 'nonConvoque', 'retard', 'rumeur', 'libre']) {
         const sc = sceneJoueur(G, j, canal, rng, cas);

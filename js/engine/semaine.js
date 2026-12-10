@@ -3,29 +3,48 @@
 import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
 import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
-import { creerSaison, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
+import { creerSaison, jouerAller, statsAller, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
 import { creerMatch, simulerMatch, noter } from './combat.js';
 
-export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
+// difficulté choisie avec le profil de l'entraîneur : points de niveau ajoutés à tout notre effectif
+export const DIFFICULTES = {
+  facile: { nom: 'Facile', niveau: 3, sub: 'Effectif plus fort (+3 de niveau).' },
+  normal: { nom: 'Normal', niveau: 0, sub: 'Le défi prévu.' },
+  difficile: { nom: 'Difficile', niveau: -2, sub: 'Effectif un peu plus faible (−2 de niveau).' },
+};
+export function nouvellePartie(slot, clubId, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, { difficulte = 'normal', miSaison = true } = {}) {
   const rng = makeRng(seed);
   const S = creerSaison(clubId, rng);
   const me = S.clubs.findIndex(c => c.id === clubId), club = S.clubs[me];
+  const bonus = DIFFICULTES[difficulte]?.niveau || 0;
+  for (const j of club.joueurs) { j.niveau += bonus; j.niveau0 += bonus; }
+  // départ à la trêve : les matchs aller sont déjà joués, classement proche de l'objectif (ou un peu en dessous)
+  const sc = SCENARIOS[clubId], histo = [];
+  let depart = 0;
+  if (miSaison && sc?.depart) {
+    const place = sc.echec?.type === 'place' ? sc.echec.max : 1;
+    jouerAller(S, me, { ...sc.depart, place }, rng);
+    statsAller(S, rng);
+    depart = S.resultats.length;
+    S.resultats.forEach((jr, w) => { const r = jr.find(x => x.d === me || x.e === me), dom = r.d === me;
+      histo.push({ semaine: w, adv: S.clubs[dom ? r.e : r.d].nom, score: dom ? [r.bd, r.be] : [r.be, r.bd], dom, ancien: true }); });
+  }
   const onze = onzeAuto(club.joueurs, club.formation);
   return {
-    v: 1, slot, seed, debut: Date.now(), temps: 0, clubId, me,
-    semaine: 0, jour: 0, x: 7, y: 22, dir: 'up',
+    v: 1, slot, seed, debut: Date.now(), temps: 0, clubId, me, difficulte, depart,
+    semaine: depart, jour: 0, x: 7, y: 22, dir: 'up',
     S, moi: {
       formation: club.formation, style: club.style, orientation: 'equilibre', curseurs: { ...STYLES[club.style].ideal },
       onze, banc: bancAuto(club.joueurs, onze), seances: 0, seanceJour: false, bureauJour: false, faveur: -1,
     },
-    scout: {}, flags: {}, fini: false, histo: [], tel: { fils: {}, groupe: -1 },
+    scout: {}, flags: {}, fini: false, histo, tel: { fils: {}, groupe: -1 },
   };
 }
 // partie jetable pour un match rapide : un club jouable contre le club de niveau le plus proche,
 // niveaux alignés, moral neutre (2) et forme pleine des deux côtés, styles connus.
 export function partieMatchRapide(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
   const rng = makeRng(seed), id = rng.pick(['staubin', 'montclar', 'tilleuls']);
-  const G = nouvellePartie(0, id, seed), moi = G.S.clubs[G.me];
+  const G = nouvellePartie(0, id, seed, { miSaison: false }), moi = G.S.clubs[G.me];
   // niveau d'un club = moyenne de ses 11 meilleurs joueurs
   const niv = c => c.joueurs.map(j => j.niveau).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11;
   const nm = niv(moi), autres = G.S.clubs.map((c, i) => ({ c, i, e: Math.abs(niv(c) - nm) })).filter(x => x.i !== G.me && x.c.style !== moi.style);
@@ -246,7 +265,7 @@ export function verdict(G) {
   if (sc.echec?.type === 'mi-saison' && G.semaine === sc.echec.journee && r > sc.echec.max) return { fin: true, gagne: false, raison: 'renvoi', rang: r };
   if (!G.fini) return { fin: false, rang: r };
   if (r === 1) return { fin: true, gagne: true, raison: 'titre', rang: r };
-  if (sc.echec?.type === 'place' && r > sc.echec.max) return { fin: true, gagne: false, raison: 'disparition', rang: r };
+  if (sc.echec?.type === 'place' && r > sc.echec.max) return { fin: true, gagne: false, raison: sc.echec.raison || 'disparition', rang: r };
   return { fin: true, gagne: sc.echec?.type === 'place' ? true : false, raison: 'fin', rang: r };
 }
 export { classement, rang, NB_SEANCES, NB_REMPLACANTS, FORMATIONS, noter, bancAuto };

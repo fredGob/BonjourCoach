@@ -6,6 +6,7 @@ import { calendrier, gagnerXp, PLAFOND_PROGRES } from '../js/engine/saison.js';
 import * as W from '../js/engine/semaine.js';
 import { makeRng } from '../js/engine/rng.js';
 import { noter, finirMatch } from '../js/engine/combat.js';
+import { SCENARIOS } from '../js/data.js';
 
 test('chaque style bat exactement deux styles et perd contre deux', () => {
   for (const s of CYCLE) { assert.equal(battus(s).length, 2); assert.equal(batteurs(s).length, 2); }
@@ -17,13 +18,13 @@ test('le bonus de style reste dans les fourchettes de la spec', () => {
   assert.ok(Math.abs(bonusStyle('pressing', 'possession', 100) - 0.20) < 1e-9);
   assert.equal(bonusStyle('possession', 'pressing', 0), -0.15);
 });
-test('calendrier : 22 journées, chaque club joue une fois par journée et rencontre chacun deux fois', () => {
-  const cal = calendrier([...Array(12).keys()]);
-  assert.equal(cal.length, 22);
-  for (const j of cal) assert.equal(new Set(j.flat()).size, 12);
+test('calendrier : 18 journées à 10 clubs, chaque club joue une fois par journée et rencontre chacun deux fois', () => {
+  const cal = calendrier([...Array(10).keys()]);
+  assert.equal(cal.length, 18);
+  for (const j of cal) assert.equal(new Set(j.flat()).size, 10);
   const paires = new Map();
   for (const j of cal) for (const [a, b] of j) { const k = [a, b].sort().join('-'); paires.set(k, (paires.get(k) || 0) + 1); }
-  assert.equal(paires.size, 66); for (const v of paires.values()) assert.equal(v, 2);
+  assert.equal(paires.size, 45); for (const v of paires.values()) assert.equal(v, 2);
 });
 test('progression individuelle plafonnée à +3 sur la saison', () => {
   const j = { niveau: 40, niveau0: 40, xp: 0 };
@@ -39,8 +40,20 @@ test('pas plus de 3 séances par semaine', () => {
 test('une saison complète se joue jusqu\'au bout', () => {
   const G = W.nouvellePartie(1, 'tilleuls', 2), rng = makeRng(3);
   while (!G.fini) { for (let d = 0; d < 6; d++) W.finJournee(G); const { M, k } = W.preparerMatch(G, rng); finirMatch(M); W.cloturerSemaine(G, M, k, noter(M, rng), rng); }
-  assert.equal(G.S.resultats.length, 22);
+  assert.equal(G.S.resultats.length, 18);
   assert.ok(W.verdict(G).fin);
+});
+test('départ à la trêve : 9 journées jouées, classement de départ du scénario, difficulté', () => {
+  for (const club of ['staubin', 'montclar', 'tilleuls']) for (let s = 1; s < 6; s++) {
+    const G = W.nouvellePartie(1, club, s), sc = SCENARIOS[club], place = sc.echec?.type === 'place' ? sc.echec.max : 1;
+    assert.equal(G.semaine, 9); assert.equal(G.S.resultats.length, 9); assert.equal(G.histo.length, 9);
+    const tab = W.classement(G.S), r = tab.findIndex(t => t.i === G.me) + 1;
+    assert.equal(r, sc.depart.rang, `${club} ${s}`);
+    assert.ok(Math.abs(tab[place - 1].pts - tab[r - 1].pts - sc.depart.ecart) <= 1, `${club} ${s} écart`);
+    assert.ok(W.monClub(G).joueurs.some(j => j.buts > 0));
+  }
+  const n = d => W.monClub(W.nouvellePartie(1, 'staubin', 4, { difficulte: d })).joueurs.reduce((a, j) => a + j.niveau, 0) / 18;
+  assert.ok(Math.abs(n('facile') - n('normal') - 3) < 1e-9 && Math.abs(n('normal') - n('difficile') - 2) < 1e-9);
 });
 
 // ---- match façon combat : l'équipe est le Pokémon

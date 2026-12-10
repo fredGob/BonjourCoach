@@ -111,9 +111,11 @@ export const portraitImg = (c, cls = 'pport') => `<img class="${cls}" src="${por
 
 // ------------------------------------------------------------------ écran de création / modification
 // renvoie le profil validé, ou null si on revient en arrière
-export function ecranProfil(initial = null, { titre = 'Qui es-tu, coach ?', valider = 'C\'est moi' } = {}) {
+// difficulte : liste { id: { nom, sub } } affichée seulement à la création d'une partie (sans effet une fois la partie lancée)
+export function ecranProfil(initial = null, { titre = 'Qui es-tu, coach ?', valider = 'C\'est moi', difficultes = null } = {}) {
   const c = initial && !initial.defaut ? JSON.parse(JSON.stringify(initial)) : coachHasard(initial?.genre);
   delete c.defaut;
+  let diff = 'normal';
   if (!PORTRAITS.some(p => p.id === c.avatar.portrait)) c.avatar = avatarHasard(c.genre);
   return new Promise(res => {
     const p = openPanel(`<h3>${titre}</h3>
@@ -128,6 +130,7 @@ export function ecranProfil(initial = null, { titre = 'Qui es-tu, coach ?', vali
       </div>
       <div class="sect">Ton portrait</div>
       <div class="pgrille" id="pGrille"></div>
+      ${difficultes ? `<div class="sect">Difficulté</div><div class="seg pdiff">${Object.entries(difficultes).map(([id, d]) => `<button data-d="${id}">${esc(d.nom)}</button>`).join('')}</div><p class="muted" id="pDiffSub" style="font-size:13px;margin:4px 0 0"></p>` : ''}
       <div class="row"><button class="btn small" id="pHasard">🎲 Au hasard</button><button class="btn primary" id="pOk">${valider}</button></div>`);
     const cv = p.querySelector('#pCv');
     const grille = () => {
@@ -143,17 +146,19 @@ export function ecranProfil(initial = null, { titre = 'Qui es-tu, coach ?', vali
       p.querySelector('#pNomPortrait').textContent = PORTRAITS.find(x => x.id === c.avatar.portrait)?.nom || '';
       p.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === c.genre));
       p.querySelector('#pAge').textContent = c.age;
+      if (difficultes) { p.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === diff)); p.querySelector('#pDiffSub').textContent = difficultes[diff].sub; }
     };
     const champ = id => p.querySelector(id);
     champ('#pPrenom').addEventListener('input', e => { c.prenom = e.target.value; });
     champ('#pNom').addEventListener('input', e => { c.nom = e.target.value; });
     p.querySelectorAll('[data-age]').forEach(b => tap(b, () => { c.age = Math.max(22, Math.min(75, c.age + +b.dataset.age)); maj(); }));
     p.querySelectorAll('[data-g]').forEach(b => tap(b, () => { if (c.genre !== b.dataset.g) { c.genre = b.dataset.g; c.avatar = avatarHasard(c.genre); } maj(); }));
+    p.querySelectorAll('[data-d]').forEach(b => tap(b, () => { diff = b.dataset.d; maj(); }));
     tap(p.querySelector('#pHasard'), () => { Object.assign(c, coachHasard(c.genre)); champ('#pPrenom').value = c.prenom; champ('#pNom').value = c.nom; maj(); });
     tap(p.querySelector('#pOk'), () => {
       c.prenom = nettoie(c.prenom); c.nom = nettoie(c.nom);
       if (!c.prenom || !c.nom) { champ(c.prenom ? '#pNom' : '#pPrenom').classList.add('manque'); champ(c.prenom ? '#pNom' : '#pPrenom').focus(); return; }
-      closePanel(); res(c);
+      closePanel(); res(difficultes ? { ...c, difficulte: diff } : c);
     });
     const x = p.querySelector('[data-x]'); if (x) tap(x, () => res(null));
     maj();

@@ -21,7 +21,7 @@ export function majHud() {
   const G = C.G; if (!G) return;
   const pm = prochainMatch(G);
   $('hinfo').innerHTML = G.fini ? '<b>Saison terminée</b>'
-    : `<div><b>${JOURS[G.jour]}</b> · Semaine ${G.semaine + 1}/22</div><div><small>Dimanche : ${pm.dom ? '' : '@ '}${esc(pm.club.nom)}</small></div>`
+    : `<div><b>${JOURS[G.jour]}</b> · Journée ${G.semaine + 1}/${G.S.cal.length}</div><div><small>Dimanche : ${pm.dom ? '' : '@ '}${esc(pm.club.nom)}</small></div>`
     + `<div><small>Séances ${G.moi.seances}/${NB_SEANCES} · Discussions ${discussions(G)}/${NB_DISCUSSIONS}${activiteDuJour(G) ? ` · Aujourd'hui : ${ACTIVITES[activiteDuJour(G)].toLowerCase()} ✓` : ''}</small></div>`;
   $('bJour')?.classList.toggle('call', !G.fini && !!activiteDuJour(G));
   document.dispatchEvent(new Event('majhud'));
@@ -34,7 +34,7 @@ export function choixClub() {
       const c = CLUBS.find(x => x.id === id), s = SCENARIOS[id];
       return `<button class="clubc" data-id="${id}">${ecusson(c, 60)}<div><b>${c.nom}</b><i>${s.titre}</i><small>${s.pitch}</small><small style="margin-top:4px"><b style="display:inline;font-size:13px;color:var(--ink)">Objectif :</b> ${s.objectif}</small></div></button>`;
     }).join('');
-    const p = openPanel(`<h3>Quel club entraîner ?</h3><p class="muted">Une seule saison, 22 matchs. Choisis ton défi.</p><div class="clubs">${html}</div>`, { close: false });
+    const p = openPanel(`<h3>Quel club entraîner ?</h3><p class="muted">Tu arrives à la trêve : il reste 9 matchs. Choisis ton défi.</p><div class="clubs">${html}</div>`, { close: false });
     bind(p, '.clubc', el => { sfx.menu(); closePanel(); res(el.dataset.id); });
   });
 }

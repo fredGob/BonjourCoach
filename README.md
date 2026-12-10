@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.22 : partie courte (environ 2 h) et difficulté
+
+- Championnat à **10 clubs** (18 journées aller-retour) : Stade Corbières et AS Moulin-Neuf retirés.
+- La partie **commence à la trêve** (journée 10) : les matchs aller sont déjà joués par l'ancien coach (résultats, buteurs, notes). Classement de départ : Saint-Aubin 6e à 3 points du 4e, Montclar 4e à 5 points du 2e, Les Tilleuls 5e à 3 points du 1er.
+- Montclar : renvoi si hors du top 2 **à la fin**.
+- **Difficulté** au choix dans le profil de l'entraîneur : Facile (+3 de niveau pour ton effectif), Normal, Difficile (−2).
+- Équilibrage (simulation, coach qui adapte son style) : Saint-Aubin top 4 ≈ 74 % / 36 % / 14 % (Facile / Normal / Difficile) ; Montclar top 2 ≈ 54 % ; Les Tilleuls titre ≈ 5 %.
+
 ## v0.21 : du suspense jusqu'au coup de sifflet
 
 - **Occasion franche** : une attaque réussie peut finir au fond même si la jauge adverse n'est pas vide (environ 1,5 à 5 % par attaque réussie, plus quand l'adversaire est déjà entamé).

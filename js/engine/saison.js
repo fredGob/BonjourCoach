@@ -101,3 +101,48 @@ export function bancAuto(joueurs, onze, garde = []) {
   while (banc.length < NB_REMPLACANTS && libres.length) banc.push(libres.shift().id);
   return banc;
 }
+
+// ------------------------------------------------------------------ départ à mi-saison (v0.22, choix de Fred)
+// La partie commence à la trêve : les journées aller sont déjà jouées (par l'ancien coach). On tire des résultats
+// plausibles (le niveau des clubs compte) jusqu'à obtenir le classement voulu par le scénario :
+// cible = { rang, ecart, place } → notre club est rang-ième, à `ecart` points de la place `place` (l'objectif).
+export function jouerAller(S, me, cible, rng, nb = S.cal.length / 2) {
+  const niv = c => c.joueurs.map(j => j.niveau).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11;
+  const base = S.clubs.map(niv);
+  let meilleur = null;
+  for (let essai = 0; essai < 3000; essai++) {
+    // forme de la 1re partie de saison : niveau + hasard ; notre club est poussé vers son rang cible
+    const f = base.map((b, i) => b + (rng.next() - 0.5) * 6 + (i === me ? (5.5 - cible.rang) * 0.9 : 0));
+    const res = [];
+    for (let w = 0; w < nb; w++) res.push(S.cal[w].map(([d, e]) => {
+      const p = 1 / (1 + Math.exp(-(f[d] + 1 - f[e]) / 3)), x = rng.next();   // +1 : avantage du terrain
+      const nul = 0.26, gd = x < (1 - nul) * p, ge = x > (1 - nul) * p + nul;
+      const g = rng.int(1, 3), l = rng.int(0, g - 1), n = rng.int(0, 2);
+      return gd ? { d, e, bd: g, be: l } : ge ? { d, e, bd: l, be: g } : { d, e, bd: n, be: n };
+    }));
+    const tab = classement({ clubs: S.clubs, resultats: res }), r = tab.findIndex(t => t.i === me) + 1;
+    const ecart = tab[cible.place - 1].pts - tab[r - 1].pts, score = Math.abs(r - cible.rang) * 10 + Math.abs(ecart - cible.ecart);
+    if (!meilleur || score < meilleur.score) meilleur = { score, res };
+    if (score === 0) break;
+  }
+  S.resultats = meilleur.res;
+  return meilleur.res;
+}
+// statistiques des joueurs sur les matchs déjà joués : matchs, buts, quelques notes
+export function statsAller(S, rng) {
+  const nb = S.resultats.length;
+  S.clubs.forEach((c, i) => {
+    const onze = new Set(onzeAuto(c.joueurs, c.formation).map(o => o.id));
+    for (const j of c.joueurs) {
+      j.matchs = onze.has(j.id) ? nb - rng.int(0, 2) : rng.int(1, Math.max(1, nb - 4));
+      j.notes = Array.from({ length: Math.min(5, j.matchs) }, () => Math.round((5 + rng.next() * 2.5 + (j.niveau - 48) * 0.04) * 2) / 2);
+    }
+    const buts = S.resultats.reduce((t, jr) => t + jr.reduce((u, r) => u + (r.d === i ? r.bd : r.e === i ? r.be : 0), 0), 0);
+    const tireurs = c.joueurs.filter(j => j.poste !== 'GB');
+    for (let b = 0; b < buts; b++) {
+      const w = tireurs.map(j => (j.poste === 'ATT' ? 5 : j.poste === 'MIL' ? 2 : 0.6) * (onze.has(j.id) ? 1 : 0.3));
+      let x = rng.next() * w.reduce((a, v) => a + v, 0), k = 0; while ((x -= w[k]) > 0) k++;
+      tireurs[k].buts++;
+    }
+  });
+}

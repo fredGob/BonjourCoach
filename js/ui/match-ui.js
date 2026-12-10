@@ -30,7 +30,7 @@ const REACTION = { 1: 'Les regards s\'allument. Le vestiaire est gonflé à bloc
 // ------------------------------------------------------------------ le jour de match
 export async function jourDeMatch() {
   const G = C.G, pm = prochainMatch(G);
-  await narrate([`Dimanche, 15 h. ${pm.dom ? 'Stade municipal, à domicile' : `Déplacement chez ${esc(pm.club.nom)}`}. Semaine ${G.semaine + 1} sur 22.`]);
+  await narrate([`Dimanche, 15 h. ${pm.dom ? 'Stade municipal, à domicile' : `Déplacement chez ${esc(pm.club.nom)}`}. Journée ${G.semaine + 1} sur ${G.S.cal.length}.`]);
   await ecranTactique({ titre: 'Composition du jour', bouton: 'Valider la compo' });
   const est = estimation(G), r = est.fm.F / est.fl.F;
   const ctxt = r > 1.06 ? 'favori' : r < 0.94 ? 'outsider' : 'serre';

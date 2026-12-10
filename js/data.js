@@ -2,8 +2,8 @@
 
 // Les 3 clubs jouables sont aussi dans le championnat. Niveau = moyenne visée de l'effectif.
 export const CLUBS = [
-  { id: 'staubin', nom: 'FC Saint-Aubin', court: 'STA', c1: '#2f6a3a', c2: '#e8e2d0', niveau: 46, style: 'contre', maitrise: 35, je: 45 },
-  { id: 'montclar', nom: 'Olympique Montclar', court: 'OMO', c1: '#6a2a6a', c2: '#d8b040', niveau: 53, style: 'possession', maitrise: 40, je: 20 },
+  { id: 'staubin', nom: 'FC Saint-Aubin', court: 'STA', c1: '#2f6a3a', c2: '#e8e2d0', niveau: 47.5, style: 'contre', maitrise: 35, je: 45 },
+  { id: 'montclar', nom: 'Olympique Montclar', court: 'OMO', c1: '#6a2a6a', c2: '#d8b040', niveau: 50.5, style: 'possession', maitrise: 40, je: 20 },
   { id: 'tilleuls', nom: 'AS Les Tilleuls', court: 'AST', c1: '#2a5a9a', c2: '#f0f0f0', niveau: 47, style: 'direct', maitrise: 30, je: 60 },
   { id: 'vernay', nom: 'US Vernay', court: 'USV', c1: '#c0392b', c2: '#ffffff', niveau: 50, style: 'pressing', maitrise: 50, je: 40, adapte: true },
   { id: 'rochebrune', nom: 'ES Rochebrune', court: 'ESR', c1: '#3a3a3a', c2: '#e0c060', niveau: 52, style: 'bloc', maitrise: 55, je: 45 },
@@ -12,21 +12,22 @@ export const CLUBS = [
   { id: 'marly', nom: 'Entente Marly-Bois', court: 'EMB', c1: '#5a8a3a', c2: '#202020', niveau: 49, style: 'contre', maitrise: 45, je: 40, adapte: true },
   { id: 'pradelle', nom: 'SC Pradelle', court: 'SCP', c1: '#8a4a2a', c2: '#f0e0c0', niveau: 45, style: 'bloc', maitrise: 40, je: 50 },
   { id: 'bellerive', nom: 'JS Bellerive', court: 'JSB', c1: '#1a6a7a', c2: '#f0f0f0', niveau: 51, style: 'pressing', maitrise: 45, je: 35 },
-  { id: 'corbieres', nom: 'Stade Corbières', court: 'STC', c1: '#9a1a2a', c2: '#101010', niveau: 54, style: 'direct', maitrise: 40, je: 30, adapte: true },
-  { id: 'moulin', nom: 'AS Moulin-Neuf', court: 'AMN', c1: '#e07a2a', c2: '#2a2a2a', niveau: 42, style: 'bloc', maitrise: 35, je: 45 },
+  // v0.22 (choix de Fred) : championnat à 10 clubs (Stade Corbières et AS Moulin-Neuf retirés)
 ];
 
 export const SCENARIOS = {
   staubin: {
     titre: 'Le club en sursis',
     pitch: 'La mairie veut récupérer le stade. Si le club ne finit pas dans les 4 premiers, il disparaît.',
-    atouts: 'Effectif faible (44), vestiaire soudé, président à bout de souffle.',
+    atouts: 'Effectif faible (47), vestiaire soudé, président à bout de souffle.',
     objectif: 'Finir dans le top 4 (le titre serait un miracle).',
     echec: { type: 'place', max: 4 },
+    depart: { rang: 6, ecart: 3 },   // classement à la reprise : 6e, à 3 points du 4e
     president: { nom: 'Gérard Lemoine', allure: { manteau: '#5a5048', peau: '#e8c4a0', cheveux: '#c8c8c8', barbe: true } },
     intro: [
       ['Gérard', 'Coach… merci d\'être venu. Je ne vais pas vous mentir, on est au bord du gouffre.'],
       ['Gérard', 'La mairie veut transformer le stade en parking. Si on ne finit pas dans les quatre premiers, c\'est fini. Cent ans d\'histoire.'],
+      ['Gérard', 'À la trêve, on est sixièmes, à trois points de la quatrième place. L\'ancien coach a jeté l\'éponge. Il reste neuf matchs.'],
       ['Gérard', 'On n\'a pas d\'argent, pas de stars. Mais les gars ne lâchent rien. Faites-en une équipe.'],
     ],
     faveur: { titre: 'Repas avec les bénévoles', texte: 'Le club organise un repas avec les bénévoles et les joueurs.', effet: { je: 3 } },
@@ -34,14 +35,16 @@ export const SCENARIOS = {
   montclar: {
     titre: 'Le président mégalo',
     pitch: 'Un riche président a recruté cher et veut la montée tout de suite. Il n\'a aucune patience.',
-    atouts: 'Meilleur effectif (53), primes de match, un président qui s\'en mêle.',
-    objectif: 'Être champion. Hors du top 2 après la 11e journée : renvoi.',
-    echec: { type: 'mi-saison', journee: 11, max: 2 },
+    atouts: 'Meilleur effectif (51), primes de match, un président qui s\'en mêle.',
+    objectif: 'Être champion. Hors du top 2 à la fin : renvoi.',
+    echec: { type: 'place', max: 2, raison: 'renvoi' },
+    depart: { rang: 4, ecart: 5 },   // 4e, à 5 points du 2e
     president: { nom: 'Victor Castagnac', allure: { manteau: '#2a2a30', peau: '#d8a888', cheveux: '#1a1414', insigne: '#d8b040' } },
     intro: [
       ['Victor', 'Ah, le nouveau coach ! Asseyez-vous. Vous avez vu l\'effectif ? Le meilleur du district, j\'ai payé pour.'],
       ['Victor', 'Je veux le titre. Pas le podium, le titre. Et je veux du beau jeu, mes sponsors regardent.'],
-      ['Victor', 'Si on n\'est pas dans les deux premiers à la mi-saison, on se quitte bons amis. Enfin, amis…'],
+      ['Victor', 'Votre prédécesseur nous a laissés quatrièmes. Quatrièmes ! Il est parti, vous êtes là.'],
+      ['Victor', 'Si on n\'est pas dans les deux premiers à la fin, on se quitte bons amis. Enfin, amis…'],
     ],
     faveur: { titre: 'Prime de match', texte: 'Victor promet une prime aux joueurs si on gagne dimanche.', effet: { moral: 1 } },
   },
@@ -51,10 +54,12 @@ export const SCENARIOS = {
     atouts: 'Effectif moyen (47), jeu d\'équipe très élevé, troisième mi-temps légendaire.',
     objectif: 'Finir premier, pour une fois. Pas de pression… officiellement.',
     echec: null,
+    depart: { rang: 5, ecart: 3 },   // 5e, à 3 points du 1er
     president: { nom: 'Nadia Ferrand', allure: { manteau: '#3a6a8a', peau: '#c89070', cheveux: '#2a1a14' } },
     intro: [
       ['Nadia', 'Bienvenue aux Tilleuls, coach ! Ici tout le monde se connaît depuis l\'école primaire.'],
       ['Nadia', 'Les gars s\'entendent à merveille. Le problème, c\'est qu\'ils s\'entendent aussi très bien au bar le samedi soir.'],
+      ['Nadia', 'On est cinquièmes à la trêve, à trois points du premier. Notre coach a déménagé à Lyon.'],
       ['Nadia', 'On rêve d\'un titre depuis vingt ans. Avec un vrai coach, peut-être que cette année…'],
     ],
     faveur: { titre: 'Barbecue d\'équipe', texte: 'Grand barbecue au club. Ambiance au top, mais la nuit sera courte.', effet: { moral: 1, forme: -8 } },
