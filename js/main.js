@@ -20,7 +20,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.18';
+export const VERSION = '0.18.1';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -286,6 +286,15 @@ tap($('bTactique'), async () => { if (!C.busy && C.G) { sfx.menu(); await M.ecra
 Tel.init({ persist });
 tap($('bJour'), async () => { if (C.busy || !C.G || C.G.fini) return; sfx.menu(); C.busy = true; try { await finJournee(); } finally { C.busy = false; } });
 tap($('bClassement'), () => { if (!C.busy && C.G) { sfx.menu(); M.ecranClassement(); } });
+// retour au menu principal (demande de Fred) : la partie est sauvegardée avant
+tap($('bMenu'), async () => {
+  if (C.busy || !C.G) return; sfx.menu(); C.busy = true;
+  try {
+    if (!(await confirmBox('Revenir au menu principal ? La partie est sauvegardée, tu la reprendras où tu l\'as laissée.', 'Menu principal', 'Rester'))) return;
+    clearTimeout(saveTm); if (!C.G.debug) await saveSlot(C.G);
+    closeAll(); C.G = null; await showTitle();
+  } finally { C.busy = false; }
+});
 document.addEventListener('pointerdown', () => unlockAudio(), { capture: true, once: true });
 
 // ------------------------------------------------------------------ écran titre

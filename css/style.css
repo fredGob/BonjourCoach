@@ -327,3 +327,4 @@ body.retour-flottant .bbtn{position:absolute;right:18px;bottom:calc(12px + env(s
 .tastuce{font-size:12px;margin:6px 2px 0;text-align:center}
 .lien{background:none;border:0;color:var(--accent);text-decoration:underline;padding:0;font:inherit}
 .pion,.pl{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+@media (max-width:420px){.hbtn{width:41px;height:41px}.hbtn svg{width:21px;height:21px}.hbar{gap:4px}}
