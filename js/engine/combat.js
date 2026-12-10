@@ -234,7 +234,8 @@ export function degatsMoyens(M, k, a) {
   const tal = talent(s, a), att = tal == null ? statEffective(M, k, 'att') : (0.5 * M.st[k].att + 0.5 * tal) * cran(M.crans[k].att);
   const ratio = att / statEffective(M, 1 - k, 'def');
   const mai = 0.95 + 0.2 * (s.maitrise?.[s.style] || 0) / 100;   // maîtrise du style : ×0,95 à ×1,15
-  return DEGATS * a.p * Math.pow(ratio, EXPO) * efficacite(s.style, adv.style) * mai * (1 + 0.06 * (s.je || 0) / 100);
+  const eff = efficacite(s.style, adv.style), video = s.video && eff > 1 ? 1.08 : 1; // vidéo de l'adversaire vue dans la semaine
+  return DEGATS * a.p * Math.pow(ratio, EXPO) * eff * video * mai * (1 + 0.06 * (s.je || 0) / 100);
 }
 // qui joue en premier ce tour : la plus rapide (à égalité, au hasard)
 export function premier(M) {

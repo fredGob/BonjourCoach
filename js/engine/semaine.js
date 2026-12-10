@@ -57,7 +57,35 @@ export const THEMES = {
   direct: { nom: 'Jeu direct', jeu: 'toro', style: 'direct', rapide: true },
   equipe: { nom: 'Jeu d\'équipe', jeu: 'toro', style: null },
 };
-export function peutSeance(G) { return !G.fini && G.jour < 6 && !G.moi.seanceJour && G.moi.seances < NB_SEANCES; }
+export function peutSeance(G) { return journeeLibre(G) && G.moi.seances < NB_SEANCES; }
+
+// ------------------------------------------------------------------ une activité par jour
+// Idée de Fred (10/12) : toute action qui change l'équipe prend la journée. Du lundi au samedi,
+// UNE activité par jour : séance (3 max/semaine), vidéo de l'adversaire, repas d'équipe, rendez-vous
+// avec le président (1 fois chacun par semaine) ou repos. Discussions, compo et tactique restent libres.
+export const ACTIVITES = {
+  seance: 'Séance d\'entraînement', video: 'Vidéo de l\'adversaire', repas: 'Repas d\'équipe',
+  president: 'Rendez-vous avec le président', repos: 'Journée de repos',
+};
+export const REPAS = { moral: 1, je: 2 };      // repas d'équipe : moral +1 pour tous, jeu d'équipe +2
+export const REPOS_FORME = 15;                  // repos : forme en plus de la récupération normale
+// anciennes sauvegardes : seanceJour / bureauJour comptent comme une journée prise
+export const activiteDuJour = G => G.moi.activite || (G.moi.seanceJour ? 'seance' : G.moi.bureauJour ? 'video' : null);
+export const journeeLibre = G => !G.fini && G.jour < 6 && !activiteDuJour(G);
+export const videoFaite = G => G.moi.video === G.semaine;
+export const repasFait = G => G.moi.repas === G.semaine;
+function prendreJournee(G, a) { G.moi.activite = a; }
+export function regarderVideo(G) { G.scout[G.semaine] = true; G.moi.video = G.semaine; prendreJournee(G, 'video'); } // bonus du dimanche : voir degatsMoyens (combat.js)
+export function repasEquipe(G) {
+  const club = monClub(G);
+  club.je = Math.min(100, club.je + REPAS.je);
+  for (const j of club.joueurs) j.moral = Math.min(4, j.moral + REPAS.moral);
+  G.moi.repas = G.semaine; prendreJournee(G, 'repas');
+}
+export function repos(G) {
+  for (const j of monClub(G).joueurs) j.forme = Math.min(100, j.forme + REPOS_FORME);
+  prendreJournee(G, 'repos');
+}
 
 // etoiles : 0..3, intense : bool. Renvoie le détail des gains.
 export function faireSeance(G, theme, etoiles, intense) {
@@ -76,14 +104,14 @@ export function faireSeance(G, theme, etoiles, intense) {
     const m = gagnerXp(j, Math.round((2 + 2 * etoiles) * k));
     if (m) res.montees.push({ id: j.id, nom: j.prenom + ' ' + j.nom, niveau: j.niveau });
   }
-  G.moi.seances++; G.moi.seanceJour = true;
+  G.moi.seances++; G.moi.seanceJour = true; prendreJournee(G, 'seance');
   return res;
 }
 
 // ------------------------------------------------------------------ journées
 export function finJournee(G) {
   for (const c of G.S.clubs) for (const j of c.joueurs) j.forme = Math.min(100, j.forme + RECUP_JOUR);
-  G.jour++; G.moi.seanceJour = false; G.moi.bureauJour = false;
+  G.jour++; G.moi.seanceJour = false; G.moi.bureauJour = false; G.moi.activite = null;
 }
 export function faveurPresident(G) {
   const f = scenario(G).faveur, club = monClub(G);
@@ -92,7 +120,7 @@ export function faveurPresident(G) {
     if (f.effet.moral) j.moral = Math.min(4, j.moral + f.effet.moral);
     if (f.effet.forme) j.forme = Math.max(5, j.forme + f.effet.forme);
   }
-  G.moi.faveur = G.semaine; G.moi.bureauJour = true;
+  G.moi.faveur = G.semaine; G.moi.bureauJour = true; prendreJournee(G, 'president');
 }
 // Discussions (choix de Fred, 10/12) : 3 vraies discussions par semaine, vestiaire et téléphone confondus.
 // Un joueur ne vient te parler que s'il a une raison (raisonDeParler) ; les autres te saluent seulement.
@@ -141,6 +169,7 @@ export function side(G, i, tactique = null) {
 export function preparerMatch(G, rng) {
   const pm = prochainMatch(G);
   const a = side(G, pm.dom ? G.me : pm.adv), b = side(G, pm.dom ? pm.adv : G.me);
+  if (videoFaite(G)) (pm.dom ? a : b).video = true;
   return { M: creerMatch(a, b, rng), k: pm.dom ? 0 : 1, pm };
 }
 
@@ -195,7 +224,7 @@ export function cloturerSemaine(G, M, k, notes, rng) {
   for (const c of G.S.clubs) if (c !== club) for (const j of c.joueurs) j.forme = 100;
   G.S.resultats.push(res);
   G.histo.push({ semaine: G.semaine, adv: M.sides[1 - k].club.nom, score: [M.score[k], M.score[1 - k]], dom: k === 0 });
-  G.semaine++; G.jour = 0; G.moi.seances = 0; G.moi.seanceJour = false; G.moi.bureauJour = false;
+  G.semaine++; G.jour = 0; G.moi.seances = 0; G.moi.seanceJour = false; G.moi.bureauJour = false; G.moi.activite = null;
   if (G.semaine >= G.S.cal.length) G.fini = true;
   return res;
 }

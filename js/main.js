@@ -21,7 +21,7 @@ import { SCENARIOS, JOURS, REPLIQUES, CLUBS } from './data.js';
 import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 
-export const VERSION = '0.17';
+export const VERSION = '0.17.1';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -54,7 +54,7 @@ function pnj() {
   for (const n of pnjCache) {
     n.bulle = null;
     if (n.id === 'joueur') { const j = S.monClub(G).joueurs.find(x => x.id === n.jid); if (j && S.raisonDeParler(G, j) && S.peutDiscuter(G)) n.bulle = '…'; }
-    if (n.id === 'president' && G.moi.faveur !== G.semaine && !G.moi.bureauJour) n.bulle = '!';
+    if (n.id === 'president' && G.moi.faveur !== G.semaine && S.journeeLibre(G)) n.bulle = '!';
     if (n.id === 'adjoint' && S.peutSeance(G)) n.bulle = '!';
   }
   return pnjCache;
@@ -97,12 +97,36 @@ W.hooks.interagir = async ({ pnj: n, objet }) => {
   }
 };
 
+// une activité par jour : si la journée est déjà prise, on le dit et on renvoie à demain
+function journeePrise(G, qui) {
+  const a = S.activiteDuJour(G); if (!a) return null;
+  const txt = { seance: 'On a déjà bossé aujourd\'hui.', video: 'Tu as passé la journée sur la vidéo.', repas: 'Aujourd\'hui, c\'était repas d\'équipe.', president: 'Ta journée est passée avec le président.', repos: 'Aujourd\'hui, c\'est repos pour tout le monde.' }[a];
+  return say(`${txt} Une seule activité par jour, on verra demain.`, qui);
+}
+async function astuceJour(G) {
+  if (G.flags.astuceJour) return;
+  G.flags.astuceJour = true; persist();
+  await say('Une activité par jour, coach : séance, vidéo, repas d\'équipe, président ou repos. Les discussions et la tactique, c\'est quand tu veux. Pour passer à demain, touche « Finir la journée » en bas.', ADJOINT.nom);
+}
+
 async function seance() {
   const G = C.G, club = S.monClub(G);
   if (G.jour >= 6) return say('C\'est jour de match, coach !', ADJOINT.nom);
-  if (G.moi.seanceJour) return say('On a déjà bossé aujourd\'hui. Les gars ont besoin de récupérer.', ADJOINT.nom);
-  if (G.moi.seances >= S.NB_SEANCES) return say(`On a fait nos ${S.NB_SEANCES} séances de la semaine. Les gars ont un boulot à côté, coach !`, ADJOINT.nom);
+  if (S.activiteDuJour(G)) return journeePrise(G, ADJOINT.nom);
   const formeMoy = Math.round(club.joueurs.reduce((s, j) => s + j.forme, 0) / club.joueurs.length);
+  const reste = G.moi.seances < S.NB_SEANCES;
+  const quoi = await choice('Momo : on fait quoi aujourd\'hui ?', [
+    { t: 'Séance d\'entraînement', sub: reste ? `Séance ${G.moi.seances + 1}/${S.NB_SEANCES} de la semaine.` : `Les ${S.NB_SEANCES} séances de la semaine sont faites.` },
+    { t: 'Journée de repos', sub: `Forme +${S.REPOS_FORME} pour tout le groupe (en plus de la récupération). Prend la journée.` },
+    { t: 'Rien pour l\'instant' },
+  ], { intro: `<p class="muted">Forme moyenne du groupe : <b>${formeMoy} %</b>.</p>` });
+  if (quoi === 2) return;
+  if (quoi === 1) {
+    S.repos(G); persist(true); M.majHud();
+    await say('Repos pour tout le monde. Les gars vont souffler, ils seront frais dimanche.', ADJOINT.nom);
+    return astuceJour(G);
+  }
+  if (!reste) return say(`On a fait nos ${S.NB_SEANCES} séances de la semaine. Les gars ont un boulot à côté, coach !`, ADJOINT.nom);
   const themes = Object.entries(S.THEMES);
   const i = await choice('Séance : quel thème ?', themes.map(([k, T]) => ({ t: T.nom, sub: T.style ? `Maîtrise ${Math.round(club.maitrise[T.style])}/100 · mini-jeu ${T.jeu === 'toro' ? (T.rapide ? 'Toro rapide' : 'Toro') : 'Chasse au ballon'}` : `Collectif ${Math.round(club.je)}/100 · mini-jeu Toro` })).concat([{ t: 'Annuler' }]),
     { intro: `<p class="muted">Séance ${G.moi.seances + 1}/${S.NB_SEANCES} de la semaine. Forme moyenne : <b>${formeMoy} %</b>.</p>` });
@@ -119,21 +143,35 @@ async function seance() {
     (r.maitrise ? `Maîtrise ${STYLES[T.style].nom} <b>+${r.maitrise.toFixed(1)}</b> (${Math.round(club.maitrise[T.style])}/100). ` : '') + `Jeu d'équipe <b>+${r.je.toFixed(1)}</b> (${Math.round(club.je)}/100).`,
     ...(r.montees.length ? [`Progrès individuels : ${r.montees.map(m => `${esc(m.nom)} passe à <b>${m.niveau}</b>`).join(', ')} !`] : []),
   ], ADJOINT.nom);
-  if (!G.flags.astuceJour) { G.flags.astuceJour = true; persist(); await say('Pour aujourd\'hui, c\'est bon. Quand tu veux passer à demain, touche « Finir la journée » en bas.', ADJOINT.nom); }
+  await astuceJour(G);
 }
 
 async function intendante() {
   const G = C.G, pm = S.prochainMatch(G), r = S.rang(G.S, G.me);
   const conseils = [
-    'Le tableau tactique est dans ton bureau. L\'écran à côté sert à visionner l\'adversaire, ça prend la journée de bureau.',
+    'Le tableau tactique est dans ton bureau. L\'écran à côté sert à visionner l\'adversaire, mais ça te prend la journée.',
+    'Une seule activité par jour : séance, vidéo, repas d\'équipe, président ou repos. Il faut choisir.',
     'Chaque style bat deux autres styles et perd contre deux. Possession, Bloc bas, Jeu direct, Contre-attaque, Pressing haut : chacun bat les deux suivants.',
     'Trois séances par semaine, pas plus : les gars travaillent la journée. Et une séance intense le samedi, ils le sentent le dimanche.',
     'Passe au vestiaire de temps en temps. Un petit mot aux joueurs, ça remonte le moral.',
     'Pour finir ta journée, tu passes par ton bureau ou par le portail du parking.',
   ];
   const lignes = await enAttente(INTENDANTE.nom, IA.repliqueStaff('intendante', 'Josiane, intendante et bénévole historique du club, bavarde, connaît tout le monde, mémoire du club', Parole.situation(G, C.rng), `Le coach te croise au club. Donne-lui des nouvelles du club ou des joueurs et glisse ce conseil de jeu, reformulé : « ${conseils[(G.semaine + G.jour) % conseils.length]} »`));
-  if (lignes) return say(lignes.map(esc), INTENDANTE.nom + ' ✦');
-  return say([esc(Banque.ligneJosiane(G, C.rng)), conseils[(G.semaine + G.jour) % conseils.length]], INTENDANTE.nom);
+  if (lignes) await say(lignes.map(esc), INTENDANTE.nom + ' ✦');
+  else await say([esc(Banque.ligneJosiane(G, C.rng)), conseils[(G.semaine + G.jour) % conseils.length]], INTENDANTE.nom);
+  return proposerRepas(G);
+}
+// repas d'équipe (1 par semaine) : Josiane s'en occupe, ça prend la journée
+async function proposerRepas(G) {
+  if (S.repasFait(G) || !S.journeeLibre(G)) return;
+  const i = await choice('Repas d\'équipe ?', [
+    { t: 'Organiser un repas d\'équipe', sub: `Moral +${S.REPAS.moral} pour tous, jeu d'équipe +${S.REPAS.je}. Pas d'entraînement : ça prend la journée.` },
+    { t: 'Pas aujourd\'hui' },
+  ]);
+  if (i !== 0) return;
+  S.repasEquipe(G); persist(true); M.majHud();
+  await say('Je m\'occupe de tout : pâtes, quiche, et le gâteau de ma sœur. Ça va leur faire du bien de se retrouver autour d\'une table.', INTENDANTE.nom);
+  await astuceJour(G);
 }
 
 async function president() {
@@ -146,9 +184,9 @@ async function president() {
   const lignes = await enAttente(sc.president.nom, IA.repliqueStaff('president', perso, Parole.situation(G, C.rng), `Le coach passe dans ton bureau. Dis-lui ce que tu penses de la situation sportive, en rappelant l'objectif (${sc.objectif}).`));
   await say(lignes ? lignes.map(esc) : [...Banque.lignesPresident(G, C.rng).map(esc), `Rappel de l'objectif : ${sc.objectif}`], lignes ? nom + ' ✦' : nom);
   if (G.moi.faveur === G.semaine) return say('On a déjà parlé cette semaine. Au travail !', nom);
-  if (G.moi.bureauJour) return say('Revenez demain, j\'ai une réunion avec la mairie.', nom);
+  if (!S.journeeLibre(G)) return say('Revenez un autre jour, coach, vous avez déjà votre journée.', nom);
   const f = sc.faveur;
-  const i = await choice(`Proposition : ${f.titre}`, [{ t: 'Accepter', sub: f.texte + ' (Utilise ta journée de bureau.)' }, { t: 'Pas cette semaine' }]);
+  const i = await choice(`Proposition : ${f.titre}`, [{ t: 'Accepter', sub: f.texte + ' (Ça prend ta journée.)' }, { t: 'Pas cette semaine' }]);
   if (i === 0) {
     S.faveurPresident(G); persist(true); M.majHud();
     const eff = [f.effet.je ? `jeu d'équipe +${f.effet.je}` : '', f.effet.moral ? 'moral en hausse' : '', f.effet.forme ? `forme ${f.effet.forme}` : ''].filter(Boolean).join(', ');
@@ -183,10 +221,11 @@ async function scouting() {
   const G = C.G;
   if (G.scout[G.semaine]) return say(M.rapportScouting(G));
   if (G.jour >= 6) return say('Trop tard pour la vidéo, c\'est jour de match.');
-  if (G.moi.bureauJour) return say('Tu as déjà utilisé ta journée de bureau. Reviens demain.');
-  if (!(await confirmBox('Visionner le dernier match de l\'adversaire ? (Utilise ta journée de bureau.)', 'Lancer la vidéo', 'Plus tard'))) return;
-  G.scout[G.semaine] = true; G.moi.bureauJour = true; persist(true); M.majHud();
+  if (S.activiteDuJour(G)) return journeePrise(G);
+  if (!(await confirmBox('Visionner le dernier match de l\'adversaire ? Tu découvres son style, et si ton style bat le sien, tes attaques gagnent un petit bonus dimanche. (Ça prend ta journée.)', 'Lancer la vidéo', 'Plus tard'))) return;
+  S.regarderVideo(G); persist(true); M.majHud();
   await say(M.rapportScouting(G));
+  await astuceJour(G);
 }
 
 async function bureau() {
@@ -208,7 +247,7 @@ async function finJournee(sansConfirmer = false, jusquauMatch = false) {
   await wait(300);
   if (G.jour >= 6) return dimanche();
   W.placer(W.DEPART.x, W.DEPART.y, 'up'); const nb = Tel.recevoir(G, C.rng); persist(true); M.majHud();
-  await narrate(`${JOURS[G.jour]}. Tu arrives au complexe.${S.peutSeance(G) ? '' : ' Plus de séance possible cette semaine.'}`);
+  await narrate(`${JOURS[G.jour]}. Tu arrives au complexe. Une activité aujourd'hui${S.peutSeance(G) ? '' : ' (plus de séance possible cette semaine)'}.`);
   Tel.notifier(nb);
 }
 
