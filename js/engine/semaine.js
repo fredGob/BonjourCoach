@@ -196,10 +196,19 @@ export function side(G, i, tactique = null) {
 }
 
 // match façon combat de dresseurs (js/engine/combat.js)
+// part des choix au hasard du coach adverse (pour que le match ne soit pas trop dur)
+const envS = globalThis.process?.env || {};
+export const NIVEAU_IA = {
+  facile: { erreur: 0.6, handicap: +envS.BC_HANDF || 0.6 },
+  normal: { erreur: 0.3, handicap: +envS.BC_HAND || 0.8 },
+  difficile: { erreur: 0.1, handicap: 1 },
+};
 export function preparerMatch(G, rng) {
   const pm = prochainMatch(G);
   const a = side(G, pm.dom ? G.me : pm.adv), b = side(G, pm.dom ? pm.adv : G.me);
   if (videoFaite(G)) (pm.dom ? a : b).video = true;
+  const adv = pm.dom ? b : a, nv = NIVEAU_IA[G.difficulte] || NIVEAU_IA.normal;   // le coach adverse est plus ou moins malin selon la difficulté
+  adv.erreur = nv.erreur; adv.handicap = nv.handicap;
   return { M: creerMatch(a, b, rng), k: pm.dom ? 0 : 1, pm };
 }
 

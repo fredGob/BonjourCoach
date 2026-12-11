@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.24 : « Chance de marquer » qui ne retombe pas (retours de Fred)
+
+- La jauge s'appelle **Chance de marquer** (en %) : la chance de but de la prochaine frappe, plafond 60 %.
+- **Une frappe ratée ne la fait pas baisser** (l'adversaire relance vite : sa chance prend +8 %). Après un but, les deux jauges reviennent à leur base.
+- Grosses valeurs : constructions +10 à +18 %, défenses −10 à −15 % sur l'adversaire, ballon perdu +8 % pour l'adversaire. Une Finition ne construit pas : elle frappe avec la chance du moment.
+- **On pousse !** une seule fois par match.
+- Coach adverse moins malin selon la difficulté (`NIVEAU_IA` dans semaine.js : choix au hasard 60 / 30 / 10 %, efficacité ×0,6 / ×0,8 / ×1). En Normal, en jouant bien : ~44 % de victoires, 24 % de défaites en match rapide.
+
 ## v0.23 : le match à la barre d'xG (idée de Fred)
 
 - Plus de barre de vie : chaque équipe a une **barre d'xG** (expected goals, de 0 à 1), la qualité de la position de frappe qu'elle se crée.

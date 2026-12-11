@@ -6,53 +6,53 @@
 //    (cycle des 5 styles : chacun bat les deux suivants). La maîtrise travaillée à l'entraînement renforce les attaques.
 // 3. Le match : 2 mi-temps de TOURS tours de 5 minutes (+ temps additionnel). À chaque tour, chaque coach choisit
 //    une attaque ; l'équipe la plus rapide agit la première.
-// 4. Chaque équipe a une barre d'xG (expected goals, de 0 à 1) : la qualité de la position de frappe qu'elle se crée.
-//    Trois familles d'attaques : Construction (notre xG monte), Défense (leur xG baisse), Finition (notre xG monte un peu,
-//    puis on frappe : chance de but = xG). Après une frappe, la barre repart de sa base, fixée par l'orientation
-//    (offensif / équilibré / défensif) des deux équipes. Une attaque ratée lance un contre : l'xG adverse monte un peu.
+// 4. Chaque équipe a une jauge « Chance de marquer » (M.xg) : la chance de but de sa prochaine frappe (plafond XG_MAX).
+//    Trois familles d'attaques : Construction (notre chance monte), Défense (la leur baisse), Finition (la nôtre monte un peu,
+//    puis on frappe). Une frappe ratée ne fait PAS retomber la jauge (choix de Fred) ; après un but, les deux jauges
+//    reviennent à leur base, fixée par l'orientation des deux équipes. Une attaque ratée lance un contre (+CONTRE adverse).
 import { STYLES, duel } from './tactique.js';
 import { qualites } from './qualites.js';
 
 export const TOURS = 9;              // 9 tours de 5 minutes par mi-temps
-export const XG_MAX = 1;
+export const XG_MAX = +(globalThis.process?.env?.BC_XGMAX) || 0.6;   // plafond de la chance de marquer
 const env = globalThis.process?.env || {};
-const GAIN = +env.BC_GAIN || 1.1;     // échelle des variations d'xG (réglée avec tools/simule.mjs)
+const GAIN = +env.BC_GAIN || 1;     // échelle des variations d'xG (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
-const CONTRE = +env.BC_CONTRE || 0.02; // xG offert à l'adversaire par une attaque ratée
+const CONTRE = +env.BC_CONTRE || 0.08; // xG offert à l'adversaire par une attaque ratée
 
 // 4 attaques par style. fam : construction | finition | defense ; nous / eux : variation des barres d'xG si l'attaque réussit ;
 // prec : précision ; vit : crans de Vitesse ; souffle : souffle rendu aux joueurs
 export const FAMILLES = { construction: 'Construction', finition: 'Finition', defense: 'Défense' };
 export const ATTAQUES = {
   possession: [
-    { id: 'uneDeux', nom: 'Une-deux', fam: 'construction', nous: 0.04, eux: 0, prec: 0.9, desc: 'Jeu court, sûr : notre xG monte sans rien offrir.' },
-    { id: 'tourner', nom: 'Faire tourner', fam: 'construction', nous: 0.025, eux: -0.025, prec: 0.9, desc: 'Ils courent après le ballon : notre xG monte un peu, le leur baisse un peu.' },
-    { id: 'entreLignes', nom: 'Jeu entre les lignes', fam: 'finition', nous: 0.05, eux: 0, prec: 0.7, desc: 'La passe qui casse les lignes, puis la frappe.' },
-    { id: 'temporiser', nom: 'Temporiser', fam: 'defense', nous: -0.01, eux: -0.04, prec: 0.9, souffle: 8, desc: 'On garde le ballon et on souffle : leur xG baisse, on récupère.' },
+    { id: 'uneDeux', nom: 'Une-deux', fam: 'construction', nous: 0.10, eux: 0, prec: 0.85, desc: 'Jeu court, sûr : notre chance de marquer monte sans rien offrir.' },
+    { id: 'tourner', nom: 'Faire tourner', fam: 'construction', nous: 0.08, eux: -0.04, prec: 0.9, desc: 'Ils courent après le ballon : notre chance monte, la leur baisse.' },
+    { id: 'temporiser', nom: 'Temporiser', fam: 'defense', nous: 0, eux: -0.10, prec: 0.9, souffle: 8, desc: 'On garde le ballon et on souffle : leur chance baisse, on récupère.' },
+    { id: 'entreLignes', nom: 'Jeu entre les lignes', fam: 'finition', nous: 0, eux: 0, prec: 0.85, desc: 'La passe qui casse les lignes, puis la frappe.' },
   ],
   bloc: [
-    { id: 'compact', nom: 'Bloc compact', fam: 'defense', nous: -0.02, eux: -0.06, prec: 0.9, desc: 'On ferme tout : leur xG baisse beaucoup, le nôtre un peu.' },
-    { id: 'casser', nom: 'Casser le rythme', fam: 'defense', nous: 0, eux: -0.04, prec: 0.85, desc: 'Fautes malines, jeu haché : leur xG baisse.' },
-    { id: 'relance', nom: 'Relance longue', fam: 'construction', nous: 0.03, eux: -0.01, prec: 0.85, desc: 'On se dégage proprement et on remonte le bloc.' },
-    { id: 'cpa', nom: 'Coup de pied arrêté', fam: 'finition', nous: 0.06, eux: 0, prec: 0.65, desc: 'La combinaison travaillée à l\'entraînement, puis la frappe.' },
+    { id: 'compact', nom: 'Bloc compact', fam: 'defense', nous: -0.03, eux: -0.15, prec: 0.9, desc: 'On ferme tout : leur chance baisse beaucoup, la nôtre un peu.' },
+    { id: 'casser', nom: 'Casser le rythme', fam: 'defense', nous: 0, eux: -0.10, prec: 0.85, desc: 'Fautes malines, jeu haché : leur chance baisse.' },
+    { id: 'relance', nom: 'Relance longue', fam: 'construction', nous: 0.10, eux: -0.03, prec: 0.8, desc: 'On se dégage proprement et on remonte le bloc.' },
+    { id: 'cpa', nom: 'Coup de pied arrêté', fam: 'finition', nous: 0, eux: 0, prec: 0.7, desc: 'La combinaison travaillée à l\'entraînement, puis la frappe.' },
   ],
   direct: [
-    { id: 'deuxieme', nom: 'Deuxième ballon', fam: 'construction', nous: 0.04, eux: 0.01, prec: 0.85, desc: 'On gagne la seconde balle.' },
-    { id: 'jouerVite', nom: 'Jouer vite', fam: 'construction', nous: 0.05, eux: 0.02, prec: 0.8, vit: 1, desc: 'Touches rapides : notre xG monte bien, le leur un peu ; notre Vitesse monte.' },
-    { id: 'impact', nom: 'Impact physique', fam: 'defense', nous: 0.01, eux: -0.04, prec: 0.85, desc: 'On rentre dans les duels : leur xG baisse.' },
-    { id: 'balLong', nom: 'Ballon long', fam: 'finition', nous: 0.075, eux: 0, prec: 0.55, desc: 'Par-dessus tout le monde, puis la frappe : fort mais souvent raté.' },
+    { id: 'deuxieme', nom: 'Deuxième ballon', fam: 'construction', nous: 0.12, eux: 0.03, prec: 0.8, desc: 'On gagne la seconde balle.' },
+    { id: 'jouerVite', nom: 'Jouer vite', fam: 'construction', nous: 0.18, eux: 0.05, prec: 0.65, vit: 1, desc: 'Touches rapides : notre chance monte fort, la leur un peu ; notre Vitesse monte.' },
+    { id: 'impact', nom: 'Impact physique', fam: 'defense', nous: 0.03, eux: -0.10, prec: 0.8, desc: 'On rentre dans les duels : leur chance baisse.' },
+    { id: 'balLong', nom: 'Ballon long', fam: 'finition', nous: 0, eux: 0, prec: 0.6, desc: 'Par-dessus tout le monde, puis la frappe : souvent raté.' },
   ],
   contre: [
-    { id: 'laisserVenir', nom: 'Laisser venir', fam: 'construction', nous: 0.05, eux: 0.02, prec: 0.9, desc: 'On les attire pour mieux partir : notre xG monte, le leur un peu.' },
-    { id: 'repli', nom: 'Repli express', fam: 'defense', nous: -0.015, eux: -0.05, prec: 0.9, desc: 'Tout le monde derrière le ballon : leur xG baisse beaucoup.' },
-    { id: 'recup', nom: 'Récupération', fam: 'construction', nous: 0.035, eux: -0.02, prec: 0.85, desc: 'On vole le ballon : notre xG monte, le leur baisse.' },
-    { id: 'eclair', nom: 'Contre éclair', fam: 'finition', nous: 0.09, eux: 0, prec: 0.55, desc: 'Trois passes, frappe : fort mais souvent raté.' },
+    { id: 'laisserVenir', nom: 'Laisser venir', fam: 'construction', nous: 0.15, eux: 0.08, prec: 0.85, desc: 'On les attire pour mieux partir : notre chance monte, la leur aussi.' },
+    { id: 'recup', nom: 'Récupération', fam: 'construction', nous: 0.10, eux: -0.05, prec: 0.8, desc: 'On vole le ballon : notre chance monte, la leur baisse.' },
+    { id: 'repli', nom: 'Repli express', fam: 'defense', nous: -0.05, eux: -0.15, prec: 0.9, desc: 'Tout le monde derrière le ballon : leur chance baisse beaucoup.' },
+    { id: 'eclair', nom: 'Contre éclair', fam: 'finition', nous: 0, eux: 0, prec: 0.6, desc: 'Trois passes, frappe : souvent raté.' },
   ],
   pressing: [
-    { id: 'pressing', nom: 'Pressing haut', fam: 'construction', nous: 0.06, eux: 0.025, prec: 0.8, desc: 'On étouffe la relance : notre xG monte fort, mais on s\'expose (moins si on maîtrise le pressing).' },
-    { id: 'intensite', nom: 'Intensité', fam: 'construction', nous: 0.05, eux: 0.015, prec: 0.85, vit: 1, desc: 'On accélère : notre xG et notre Vitesse montent. Ça fatigue.' },
-    { id: 'harceler', nom: 'Harceler', fam: 'defense', nous: 0.01, eux: -0.04, prec: 0.85, desc: 'Leur xG baisse. Ça fatigue.' },
-    { id: 'contrePressing', nom: 'Contre-pressing', fam: 'finition', nous: 0.05, eux: 0, prec: 0.65, desc: 'Ballon perdu, ballon repris, frappe.' },
+    { id: 'pressing', nom: 'Pressing haut', fam: 'construction', nous: 0.18, eux: 0.05, prec: 0.65, desc: 'On étouffe la relance : notre chance monte fort, mais on s\'expose (moins si on maîtrise le pressing).' },
+    { id: 'intensite', nom: 'Intensité', fam: 'construction', nous: 0.12, eux: 0.02, prec: 0.8, vit: 1, desc: 'On accélère : notre chance et notre Vitesse montent. Ça fatigue.' },
+    { id: 'harceler', nom: 'Harceler', fam: 'defense', nous: 0.02, eux: -0.12, prec: 0.8, desc: 'Leur chance baisse. Ça fatigue.' },
+    { id: 'contrePressing', nom: 'Contre-pressing', fam: 'finition', nous: 0, eux: 0, prec: 0.75, desc: 'Ballon perdu, ballon repris, frappe.' },
   ],
 };
 export const CRAN_MAX = 3;           // une statistique monte ou baisse de 3 crans au plus
@@ -201,7 +201,7 @@ const PERTE = +env.BC_PERTE || 5;
 // « Tout pour l'attaque » : seulement dans les 2 derniers tours du match, pour l'équipe qui ne gagne pas.
 // « On pousse » : seulement dans les 2 derniers tours du match, pour l'équipe qui ne gagne pas.
 // Tout le monde monte : la frappe part à coup sûr, quel que soit l'xG ; mais derrière, leur xG monte aussi.
-export const POUSSE = { id: 'onPousse', nom: 'On pousse !', fam: 'finition', nous: 0.075, eux: 0.05, prec: 1, sur: true, tout: true, desc: 'Tout le monde monte : la frappe part à coup sûr, quel que soit l\'xG. Mais leur xG monte aussi.' };
+export const POUSSE = { id: 'onPousse', nom: 'On pousse !', fam: 'finition', nous: 0.10, eux: 0.10, prec: 1, sur: true, tout: true, desc: 'Tout le monde monte : la frappe part à coup sûr, quel que soit l\'xG. Mais leur chance de marquer monte aussi.' };
 export const TALENT = {
   onPousse: { l: ['ATT', 'MIL'], q: ['finition', 'appels', 'sang_froid'] },
   tourner: { l: ['MIL', 'DEF'], q: ['passe', 'prise_de_balle', 'sang_froid'] },
@@ -246,7 +246,7 @@ export const minute = M => M.mitemps === 2 && M.t >= TOURS ? 90 + 2 * (M.t - TOU
 // fin du match : TOURS + temps additionnel (0 à 2 tours, tiré à la 90e)
 export const toursMatch = M => TOURS + (M.add || 0);
 // « On pousse » possible ? 2 derniers tours (temps additionnel compris), équipe qui ne gagne pas
-export const toutPossible = (M, k) => M.mitemps === 2 && (M.add == null ? M.t >= TOURS - 2 : M.t >= toursMatch(M) - 2) && M.score[k] <= M.score[1 - k];
+export const toutPossible = (M, k) => M.mitemps === 2 && !M.pousse?.[k] && (M.add == null ? M.t >= TOURS - 2 : M.t >= toursMatch(M) - 2) && M.score[k] <= M.score[1 - k];
 export const attaquesDispo = (M, k) => toutPossible(M, k) ? [...ATTAQUES[M.sides[k].style], POUSSE] : ATTAQUES[M.sides[k].style];
 const CRAN = +env.BC_CRAN || 0.15; // un cran = ±15 % sur la statistique (3 crans : ×1,45)
 const cran = n => n >= 0 ? 1 + CRAN * n : 1 / (1 + CRAN * -n);
@@ -270,7 +270,7 @@ export function force(M, k, a) {
 // variation moyenne des deux barres si l'attaque réussit : [notre xG, leur xG]
 export function variation(M, k, a) {
   const f = force(M, k, a), s = M.sides[k];
-  const nous = a.nous > 0 ? a.nous * f * GAIN : a.nous * GAIN;          // ce qu'on construit dépend de notre force ; un repli coûte toujours pareil
+  const nous = a.nous > 0 ? a.nous * f * GAIN * (s.handicap || 1) : a.nous * GAIN;   // handicap : coach adverse moins efficace selon la difficulté          // ce qu'on construit dépend de notre force ; un repli coûte toujours pareil
   let eux = a.eux < 0 ? a.eux * f * GAIN : a.eux * GAIN / f;             // on fait baisser leur xG selon notre force ; on s'expose moins si on est fort
   if (a.id === 'pressing' && a.eux > 0) eux *= 1 - 0.6 * (s.maitrise?.pressing || 0) / 100;   // pressing bien maîtrisé : moins d'espace dans le dos
   return [nous, eux];
@@ -309,11 +309,13 @@ export function jouerTour(M, choix) {
   M.events.push(...out);
   return out;
 }
+const RELANCE = +env.BC_RELANCE || 0.08;
 const bouge = (M, k, dx) => { M.xg[k] = clamp(M.xg[k] + dx, 0, XG_MAX); };
 function agir(M, k, a, out) {
   const rng = M.rng, d = 1 - k, min = minute(M);
   const ev = { type: 'attaque', k, id: a.id, nom: a.nom, fam: a.fam, min, tout: !!a.tout, av: [...M.xg] };
   out.push(ev);
+  if (a.tout) { M.pousse = M.pousse || [false, false]; M.pousse[k] = true; }   // « On pousse » : une fois par match
   const ok = a.sur || rng.chance(reussite(M, k, a));   // « On pousse » : la frappe part quoi qu'il arrive
   fatiguer(M, k, a);
   if (!ok) { ev.rate = true; bouge(M, d, CONTRE); ev.ap = [...M.xg]; return; }   // ballon perdu : ils partent en contre
@@ -334,13 +336,14 @@ function frapper(M, k, min, ev, out) {
   const xg = M.xg[k], p = chanceBut(M, k), marque = rng.chance(p);
   ev.tir = true; ev.ko = marque; ev.xg = xg; ev.tid = tid;
   M.tirs[k]++; M.xgTotal[k] += xg;
-  M.xg[k] = baseXg(M, k);
   if (marque) {
+    M.xg[k] = baseXg(M, k);   // après un but, engagement : les deux jauges reviennent à leur base
     const pid = rng.chance(0.75) ? rng.weighted(s.onze.filter(o => o.id !== tid).map(o => [o.id, { ATT: 2, MIL: 3.5, DEF: 1, GB: 0.1 }[o.poste] || 0.3])) : null;
     M.score[k]++; M.stats[tid].buts++; if (pid) M.stats[pid].passes++;
     M.xg[d] = baseXg(M, d);   // engagement : tout le monde se replace
     out.push({ type: 'but', k, min, tid, pid, xg });
   } else {
+    bouge(M, d, RELANCE);   // frappe ratée : notre chance reste, mais ils relancent vite (leur chance monte)
     const gb = M.sides[d].onze.find(o => o.poste === 'GB');
     if (gb && rng.chance(0.6)) { M.stats[gb.id].arrets++; out.push({ type: 'arret', k, min, tid, xg }); }
     else out.push({ type: 'manque', k, min, tid, xg });
@@ -372,7 +375,9 @@ export function remplacer(M, k, sortId, entreId) {
 // coach automatique : la meilleure attaque attendue, avec les statuts quand ils valent le coup
 // coach automatique : on construit, on défend quand leur barre devient dangereuse, et on frappe quand la nôtre est assez haute
 export function choixIA(M, k, humeur = 0.25) {
-  const rng = M.rng, d = 1 - k, dispo = attaquesDispo(M, k), fin = M.mitemps === 2 && M.t >= toursMatch(M) - 2;
+  const rng = M.rng;
+  if (M.sides[k].erreur && rng.chance(M.sides[k].erreur)) { const l = attaquesDispo(M, k).filter(a => !a.tout); return l[Math.floor(rng.next() * l.length)].id; }   // coach moins malin : un choix au hasard
+  const d = 1 - k, dispo = attaquesDispo(M, k), fin = M.mitemps === 2 && M.t >= toursMatch(M) - 2;
   const val = a => { const [dn, de] = variation(M, k, a), r = reussite(M, k, a); return r * (dn - de) - (1 - r) * CONTRE; };
   const famille = f => dispo.filter(a => a.fam === f && !a.tout);
   const meilleure = l => l.reduce((b, a) => { const v = val(a) * (1 + humeur * (rng.next() * 2 - 1)); return !b || v > b.v ? { a, v } : b; }, null)?.a;
@@ -380,11 +385,11 @@ export function choixIA(M, k, humeur = 0.25) {
   const seuil = baseXg(M, k) + SEUIL_IA * (0.6 + 0.8 * rng.next());
   // finir le tour sans frapper serait du gâchis : en fin de mi-temps, on frappe plus facilement
   const derniers = M.t >= (M.mitemps === 2 ? toursMatch(M) : TOURS) - 1;
-  if (M.xg[d] >= baseXg(M, d) + 0.08 && rng.chance(0.55)) return (meilleure(famille('defense')) || meilleure(famille('construction'))).id;
+  if (M.xg[d] >= 0.25 && rng.chance(0.55)) return (meilleure(famille('defense')) || meilleure(famille('construction'))).id;
   if (M.xg[k] >= seuil || (derniers && M.xg[k] > baseXg(M, k)) ) return (meilleure(famille('finition')) || dispo[0]).id;
   return (meilleure(famille('construction')) || dispo[0]).id;
 }
-const SEUIL_IA = +env.BC_SEUIL || 0.015;
+const SEUIL_IA = +env.BC_SEUIL || 0.12;
 export function tourIA(M) { return jouerTour(M, [choixIA(M, 0), choixIA(M, 1)]); }
 
 // match complet entre deux coachs automatiques (autres matchs de la journée, tests, équilibrage)
