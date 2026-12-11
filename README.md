@@ -75,6 +75,10 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.25.1 : après un but, la jauge adverse ne bouge plus
+
+- Retour de Fred : seule la jauge de l'équipe qui marque repart de sa base ; celle de l'adversaire garde sa valeur. Effet mesuré : 2,8 → 3,2 buts/match (tools/xg-stats.mjs).
+
 ## v0.25 : match amical de reprise (pseudo-tutoriel)
 
 - En début de partie, après l'arrivée au club, Momo propose un amical (« Jouer l'amical » ou « Passer »).

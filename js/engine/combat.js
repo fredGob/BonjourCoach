@@ -8,8 +8,8 @@
 //    une attaque ; l'équipe la plus rapide agit la première.
 // 4. Chaque équipe a une jauge « Chance de marquer » (M.xg) : la chance de but de sa prochaine frappe (plafond XG_MAX).
 //    Trois familles d'attaques : Construction (notre chance monte), Défense (la leur baisse), Finition (la nôtre monte un peu,
-//    puis on frappe). Une frappe ratée ne fait PAS retomber la jauge (choix de Fred) ; après un but, les deux jauges
-//    reviennent à leur base, fixée par l'orientation des deux équipes. Une attaque ratée lance un contre (+CONTRE adverse).
+//    puis on frappe). Une frappe ratée ne fait PAS retomber la jauge (choix de Fred) ; après un but, la jauge du
+//    buteur revient à sa base (fixée par l'orientation), celle de l'adversaire reste telle quelle (choix de Fred). Une attaque ratée lance un contre (+CONTRE adverse).
 import { STYLES, duel } from './tactique.js';
 import { qualites } from './qualites.js';
 
@@ -337,10 +337,9 @@ function frapper(M, k, min, ev, out) {
   ev.tir = true; ev.ko = marque; ev.xg = xg; ev.tid = tid;
   M.tirs[k]++; M.xgTotal[k] += xg;
   if (marque) {
-    M.xg[k] = baseXg(M, k);   // après un but, engagement : les deux jauges reviennent à leur base
+    M.xg[k] = baseXg(M, k);   // après un but, seule la jauge du buteur repart de sa base ; celle de l'adversaire ne bouge pas (choix de Fred)
     const pid = rng.chance(0.75) ? rng.weighted(s.onze.filter(o => o.id !== tid).map(o => [o.id, { ATT: 2, MIL: 3.5, DEF: 1, GB: 0.1 }[o.poste] || 0.3])) : null;
     M.score[k]++; M.stats[tid].buts++; if (pid) M.stats[pid].passes++;
-    M.xg[d] = baseXg(M, d);   // engagement : tout le monde se replace
     out.push({ type: 'but', k, min, tid, pid, xg });
   } else {
     bouge(M, d, RELANCE);   // frappe ratée : notre chance reste, mais ils relancent vite (leur chance monte)
