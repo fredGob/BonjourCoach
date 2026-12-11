@@ -8,7 +8,7 @@ import { STYLES, CYCLE, FORMATIONS, MORAL, duel, battus, batteurs, onzeAuto, niv
 import { bancAuto, NB_REMPLACANTS } from '../engine/saison.js';
 import { monClub, prochainMatch, classement, NB_SEANCES, side, scenario, discussions, NB_DISCUSSIONS, activiteDuJour, ACTIVITES } from '../engine/semaine.js';
 import { ficheJoueur } from './fiche.js';
-import { statsEquipe, ATTAQUES, ORIENTATIONS, talent, coherence } from '../engine/combat.js';
+import { statsEquipe, ATTAQUES, ORIENTATIONS, FAMILLES, talent, coherence } from '../engine/combat.js';
 
 const POSTE_ORDRE = { GB: 0, DEF: 1, MIL: 2, ATT: 3 };
 export const formeCouleur = f => f >= 85 ? '#6fae6a' : f >= 65 ? '#c8b040' : '#c8584a';
@@ -166,7 +166,7 @@ export function carteEquipe(G) {
   return `<div class="carte">
     <div class="ctete"><span>Maîtrise ${Math.round(monClub(G).maitrise[t.style])} · moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
     ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}
-    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = talent(sd, a); return `<div><b>${a.nom}</b><small>${a.p ? `Puissance ${a.p} · ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}` : `Statut · ${Math.round(100 * a.prec)} %`}<br>${a.desc}</small></div>`; }).join('')}</div>
+    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = a.fam === 'defense' ? null : talent(sd, a); return `<div><b>${a.fam === 'finition' ? '🎯 ' : ''}${a.nom}</b><small>${FAMILLES[a.fam]} · ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}<br>${a.desc}</small></div>`; }).join('')}</div>
   </div>`;
 }
 const fmt = x => `<span class="${x > 0.001 ? 'good' : x < -0.001 ? 'bad' : 'muted'}">${x >= 0 ? '+' : ''}${Math.round(x * 100)} %</span>`;

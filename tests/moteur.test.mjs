@@ -59,8 +59,8 @@ test('départ à la trêve : 9 journées jouées, classement de départ du scén
 // ---- match façon combat : l'équipe est le Pokémon
 import * as K from '../js/engine/combat.js';
 function unMatch(seed, club = 'staubin') { const G = W.nouvellePartie(1, club, seed), rng = makeRng(seed); return { G, rng, ...W.preparerMatch(G, rng) }; }
-test('chaque style a 4 attaques, dont au moins une qui fait des dégâts et un statut', () => {
-  for (const s of CYCLE) { const a = K.ATTAQUES[s]; assert.equal(a.length, 4); assert.ok(a.some(x => x.p > 0)); assert.ok(a.some(x => x.effet)); }
+test('chaque style a 4 attaques : une seule Finition, au moins une Construction et une Défense', () => {
+  for (const s of CYCLE) { const a = K.ATTAQUES[s]; assert.equal(a.length, 4); assert.equal(a.filter(x => x.fam === 'finition').length, 1); assert.ok(a.some(x => x.fam === 'construction')); assert.ok(a.some(x => x.fam === 'defense')); }
 });
 test('les stats d\'équipe viennent de la compo ; offensif / défensif les déplace', () => {
   const { M } = unMatch(2), s = M.sides[0];
@@ -68,14 +68,16 @@ test('les stats d\'équipe viennent de la compo ; offensif / défensif les dépl
   assert.ok(of.att > eq.att && of.def < eq.def && df.def > eq.def && df.att < eq.att);
   for (const k of ['att', 'def', 'vit']) assert.ok(eq[k] > 20 && eq[k] < 110, `${k} = ${eq[k]}`);
 });
-test('2 combats de TOURS tours ; un KO donne un but et la jauge revient à fond ; à la mi-temps, +RECUP_PV seulement', () => {
+test('2 mi-temps de TOURS tours ; seule une Finition réussie frappe ; xG entre 0 et 1 ; la barre repart de sa base', () => {
   let vuBut = false;
   for (let s = 1; s < 10; s++) {
     const { M } = unMatch(s); let tours = 0;
     while (!M.fini) {
-      if (K.estMiTemps(M)) { assert.equal(tours, K.TOURS); const av = [...M.pv]; K.secondePeriode(M); assert.deepEqual(M.pv, av.map(v => Math.min(K.PV_MAX, v + K.RECUP_PV))); }
+      if (K.estMiTemps(M)) { assert.equal(tours, K.TOURS); K.secondePeriode(M); assert.deepEqual(M.xg, [K.baseXg(M, 0), K.baseXg(M, 1)]); }
       const evs = K.tourIA(M); tours++;
-      const b = evs.find(e => e.type === 'but'); if (b) { vuBut = true; assert.equal(M.pv[1 - b.k] > 0, true); }
+      for (const e of evs.filter(x => x.type === 'attaque')) { if (e.tir) assert.ok(e.fam === 'finition' && !e.rate); else assert.ok(e.fam !== 'finition' || e.rate); }
+      for (const v of M.xg) assert.ok(v >= 0 && v <= 1);
+      const b = evs.find(e => e.type === 'but'); if (b) vuBut = true;
     }
     assert.equal(tours, 2 * K.TOURS + M.add); assert.ok(M.add >= 0 && M.add <= 2);
   }
@@ -87,8 +89,14 @@ test('l\'équipe la plus rapide joue en premier', () => {
   const evs = K.jouerTour(M, [K.ATTAQUES[M.sides[0].style][0].id, K.ATTAQUES[M.sides[1].style][0].id]);
   assert.equal(evs[0].type, 'premier'); assert.equal(evs[0].k, 0);
 });
-test('un style qui bat l\'autre fait plus de dégâts', () => {
+test('un style qui bat l\'autre est plus efficace', () => {
   assert.ok(K.efficacite('pressing', 'possession') > 1); assert.ok(K.efficacite('possession', 'pressing') < 1); assert.equal(K.efficacite('bloc', 'bloc'), 1);
+});
+test('orientation : offensif monte notre base et la leur ; défensif baisse les deux', () => {
+  const { M } = unMatch(4), b = () => [K.baseXg(M, 0), K.baseXg(M, 1)];
+  M.sides[0].orientation = 'equilibre'; M.sides[1].orientation = 'equilibre'; const e = b();
+  M.sides[0].orientation = 'offensif'; const o = b(); assert.ok(o[0] > e[0] && o[1] > e[1]);
+  M.sides[0].orientation = 'defensif'; const d = b(); assert.ok(d[0] < e[0] && d[1] < e[1]);
 });
 
 test('fatigue : le souffle baisse, la réussite aussi ; un remplaçant entre avec 100', async () => {

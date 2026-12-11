@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.23 : le match à la barre d'xG (idée de Fred)
+
+- Plus de barre de vie : chaque équipe a une **barre d'xG** (expected goals, de 0 à 1), la qualité de la position de frappe qu'elle se crée.
+- 3 familles d'attaques par style : **Construction** (notre xG monte), **Défense** (leur xG baisse, le nôtre un peu), **Finition** 🎯 (notre xG monte un peu, puis on frappe : chance de but = xG, ajustée finisseurs contre gardien). Une seule Finition par style. Une attaque ratée lance un contre (+0,02 pour l'adversaire).
+- Après une frappe, la barre repart de sa **base**, fixée par l'orientation des deux équipes : offensif 0,08 (+0,02 pour l'adversaire), équilibré 0,06, défensif 0,04 (−0,02 pour l'adversaire).
+- 2 × 9 tours de 5 minutes + temps additionnel. **On pousse !** (2 derniers tours, équipe qui ne gagne pas) : la frappe part à coup sûr, mais leur xG monte aussi.
+- Fin de match : frappes et xG cumulés. Outil : `node tools/xg-stats.mjs` (≈ 2,3 buts, 3 frappes par équipe et par mi-temps, 0,19 xG par frappe).
+
 ## v0.22 : partie courte (environ 2 h) et difficulté
 
 - Championnat à **10 clubs** (18 journées aller-retour) : Stade Corbières et AS Moulin-Neuf retirés.
