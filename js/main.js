@@ -21,7 +21,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.24.1';
+export const VERSION = '0.24.2';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -382,8 +382,11 @@ function slotMenu(n, g) {
   tap(p.querySelector('#sDel'), async () => { if (await confirmBox('Effacer définitivement cette partie ?', 'Effacer', 'Annuler')) { await deleteSlot(n); closeAll(); showTitle(); } });
 }
 async function lancerMatchRapide() {
+  const ids = Object.keys(S.NIVEAUX_RAPIDE);
+  const i = await choice('Match rapide · niveau', ids.map(id => ({ t: S.NIVEAUX_RAPIDE[id].nom, sub: S.NIVEAUX_RAPIDE[id].sub })));
+  if (i == null || i < 0) return;
   const prec = C.G;
-  C.G = S.partieMatchRapide(); C.busy = true;
+  C.G = S.partieMatchRapide(undefined, ids[i]); C.busy = true;
   $('title').classList.remove('on');
   try { await matchRapide(C.G); } finally { C.G = prec; C.busy = false; closeAll(); showTitle(); }
 }
