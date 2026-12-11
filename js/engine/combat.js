@@ -242,7 +242,7 @@ const STATUT = { l: ['MIL', 'DEF'], q: ['lucidite', 'vision'] };
 // fatigue : ce que coûte une attaque en souffle (1 = normal) ; les styles qui courent beaucoup coûtent plus
 const COUT = { pressing: 1.5, harceler: 1.5, intensite: 1.6, contrePressing: 1.3, jouerVite: 1.3, eclair: 1.2, temporiser: 0.3, compact: 0.6, laisserVenir: 0.6 };
 
-export const minute = M => M.mitemps === 2 && M.t >= TOURS ? 90 + 2 * (M.t - TOURS + 1) : (M.mitemps - 1) * 45 + 5 * (M.t + 1);
+export const minute = M => M.mitemps === 2 && M.t >= TOURS ? 90 + 2 * (M.t - TOURS + 1) : (M.mitemps - 1) * 45 + 5 * Math.min(TOURS, M.t + 1);
 // fin du match : TOURS + temps additionnel (0 à 2 tours, tiré à la 90e)
 export const toursMatch = M => TOURS + (M.add || 0);
 // « On pousse » possible ? 2 derniers tours (temps additionnel compris), équipe qui ne gagne pas

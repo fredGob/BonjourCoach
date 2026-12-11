@@ -2,8 +2,8 @@
 // Toute la partie tient dans l'objet G (sauvegardé tel quel).
 import { makeRng } from './rng.js';
 import { SCENARIOS } from '../data.js';
-import { STYLES, onzeAuto, FORMATIONS } from './tactique.js';
-import { creerSaison, jouerAller, statsAller, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
+import { STYLES, CYCLE, onzeAuto, FORMATIONS, battus } from './tactique.js';
+import { creerEffectif, onzeIA as onzeAutoIA, creerSaison, jouerAller, statsAller, classement, rang, gagnerXp, gagnerMaitrise, onzeIA, bancAuto, NB_SEANCES, NB_REMPLACANTS, RECUP_JOUR, COUT_MATCH } from './saison.js';
 import { creerMatch, simulerMatch, noter } from './combat.js';
 
 // difficulté choisie avec le profil de l'entraîneur : points de niveau ajoutés à tout notre effectif
@@ -202,6 +202,21 @@ export function side(G, i, tactique = null) {
 }
 
 // match façon combat de dresseurs (js/engine/combat.js)
+// match amical de reprise (idée de Fred) : contre une équipe très faible, pour apprendre le match avec les conseils de Momo.
+// Rien n'est enregistré : ni classement, ni forme, ni statistiques.
+export function adversaireAmical(G, rng) {
+  const moi = monClub(G), niv = moi.joueurs.reduce((s, j) => s + j.niveau, 0) / moi.joueurs.length;
+  const style = battus(G.moi.style)[0] || CYCLE[0];
+  const club = { id: 'amical', nom: 'AS Petit-Bourg', court: 'ASP', c1: '#8a8a7a', c2: '#f0ead8', style, adapte: false, je: 30,
+    maitrise: Object.fromEntries(CYCLE.map(s => [s, s === style ? 30 : 10])), formation: '4-4-2', curseurs: { ...STYLES[style].ideal } };
+  club.joueurs = creerEffectif({ id: 'amical', niveau: niv - 10, style }, rng, 1);
+  const onze = onzeAutoIA(club);
+  const lui = { club, onze, style, curseurs: { ...club.curseurs }, formation: club.formation, orientation: 'equilibre', maitrise: club.maitrise, je: club.je,
+    banc: bancAuto(club.joueurs, onze), ia: true, erreur: 0.6, handicap: 0.6 };
+  return lui;
+}
+export function preparerAmical(G, rng, lui = adversaireAmical(G, rng)) { return { M: creerMatch(side(G, G.me), lui, rng), k: 0 }; }
+
 // part des choix au hasard du coach adverse (pour que le match ne soit pas trop dur)
 const envS = globalThis.process?.env || {};
 export const NIVEAU_IA = {

@@ -85,10 +85,10 @@ function appuiLong(el, court, long) {
   });
   el.addEventListener('click', e => { if (e.detail === 0 && !fait) court(); });   // clavier
 }
-export async function ecranTactique({ titre = 'Tactique', bouton = null } = {}) {
+export async function ecranTactique({ titre = 'Tactique', bouton = null, adversaire = null } = {}) {
   const G = C.G, club = monClub(G), t = G.moi;
   let sel = null;
-  const pm = prochainMatch(G), connu = styleConnu(G), adv = connu ? pm.club.style : null;
+  const pm = adversaire || prochainMatch(G), connu = adversaire ? true : styleConnu(G), adv = connu ? pm.club.style : null;   // adversaire : match amical
   const par = Object.fromEntries(club.joueurs.map(j => [j.id, j]));
   const nomCourt = j => `${j.prenom[0]}. ${j.nom}`;
   const grp = x => t.onze.some(o => o.id === x) ? 'tit' : t.banc.includes(x) ? 'banc' : 'nc';

@@ -10,7 +10,7 @@ import { creerTerrain } from './terrain-match.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, ATTAQUES, ORIENTATIONS, FAMILLES, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe, attaquesDispo, toursMatch,
   statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent, efficacite, baseXg, chanceBut, XG_MAX } from '../engine/combat.js';
-import { monClub, prochainMatch, preparerMatch, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
+import { monClub, prochainMatch, preparerMatch, preparerAmical, adversaireAmical, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 // ------------------------------------------------------------------ causerie
 function effetCauserie(G, choix, contexte) {
@@ -47,6 +47,40 @@ export async function jourDeMatch() {
 }
 
 // match rapide (débogage, depuis l'écran titre) : compo, puis le combat, puis les notes. Rien n'est enregistré.
+// match amical de reprise : pseudo-tutoriel avec les conseils de Momo ; rien n'est enregistré
+export async function matchAmical(G) {
+  const nom = G.coach?.prenom || 'coach';
+  await conseil([`Avant la reprise, ${esc(nom)}, on a calé un amical contre l'AS Petit-Bourg. Ils jouent trois divisions en dessous : c'est parfait pour prendre tes repères.`,
+    'Ça ne compte pas pour le classement et les gars ne se fatigueront pas pour la suite. Je te glisserai des conseils pendant le match.']);
+  const lui = adversaireAmical(G, C.rng);
+  await ecranTactique({ titre: 'Match amical', bouton: 'Lancer le match', adversaire: { club: lui.club, dom: true } });
+  const { M, k } = preparerAmical(G, C.rng, lui);
+  await combat(G, M, k, true, true);
+  await ecranNotes(G, M, k, noter(M, C.rng));
+  $('match').classList.remove('on');
+  await conseil(['Voilà pour l\'échauffement ! Le vrai championnat reprend dimanche. Retiens : construire fait monter ta chance de marquer, défendre fait baisser la leur, et c\'est toi qui choisis quand frapper.']);
+}
+// conseil de Momo par-dessus l'écran de match (un panneau, comme les causeries)
+function conseil(lignes) {
+  openPanel(`<h3>Momo, ton adjoint</h3>${lignes.map(l => `<p>${l}</p>`).join('')}<div class="row"><button class="btn primary" data-x>Compris</button></div>`, { close: false, top: true });
+  return whenClosed(true);   // openPanel branche déjà [data-x] sur la fermeture : ne pas en ajouter un second (il fermerait le panneau suivant)
+}
+// conseils du tutoriel, une fois chacun, selon la situation avant notre choix
+async function astuces(M, k, vus) {
+  const fois = async (id, ok, lignes) => { if (!vus.has(id) && ok) { vus.add(id); await conseil(lignes); } };
+  const fx = v => `${Math.round(100 * v)} %`;
+  await fois('debut', M.mitemps === 1 && M.t === 0, ['Le match se joue en tours de 5 minutes. À chaque tour, tu choisis une action, l\'adversaire aussi.',
+    'Regarde la jauge « Chance » de chaque équipe : c\'est la chance de marquer de sa prochaine frappe.',
+    'Les actions <b>Construction</b> font monter la tienne. Les actions <b>Défense</b> font baisser la leur. La <b>Finition</b> 🎯, c\'est la frappe : elle part avec ta chance du moment.',
+    'Commence par construire : une frappe à 6 %, ça ne rentre presque jamais.']);
+  await fois('frappe', M.xg[k] >= 0.25, [`Ta chance de marquer est à ${fx(M.xg[k])} ! Tu peux frapper maintenant avec ta Finition 🎯, ou construire encore un tour pour une plus grosse occasion. C'est toi qui vois.`]);
+  await fois('danger', M.xg[1 - k] >= 0.25, [`Attention, leur chance monte (${fx(M.xg[1 - k])}). Une action <b>Défense</b> la fera baisser.`]);
+  await fois('rate', M.tirs[k] > 0 && M.score[k] === 0, ['Frappe ratée ? Pas grave : ta chance de marquer ne baisse pas. Mais eux relancent vite, leur chance monte un peu. Tu peux refrapper ou construire encore.']);
+  await fois('but', M.score[k] > 0, ['But ! Après un but, les deux jauges repartent de leur point de départ. On recommence à construire.']);
+  await fois('pousse', attaquesDispo(M, k).some(a => a.tout), ['Fin de match : si on ne gagne pas, le bouton rouge <b>On pousse !</b> fait partir une frappe à coup sûr, une seule fois. Mais derrière, leur chance monte.']);
+  await fois('aide', M.mitemps === 1 && M.t === 3, ['Le bouton « ? » en bas explique chaque action : ce qu\'elle fait monter ou baisser, et sa réussite. « L\'adjoint choisit » me laisse décider à ta place.']);
+}
+
 export async function matchRapide(G) {
   await ecranTactique({ titre: 'Match rapide', bouton: 'Lancer le match' });
   const { M, k } = preparerMatch(G, C.rng);
@@ -61,7 +95,8 @@ const fx = v => `${Math.round(100 * v)} %`;   // 0.18 → « 18 % »
 const rapide = { on: false };
 const pause = ms => wait(rapide.on ? Math.min(ms, 180) : ms);
 
-async function combat(G, M, k, connu) {
+async function combat(G, M, k, connu, tuto = false) {
+  const vus = new Set();
   const moi = M.sides[k], lui = M.sides[1 - k];
   $('match').classList.add('on');
   const T = creerTerrain($('mterrain'), M, k); T.demarrer(); window.__terrain = T;
@@ -91,14 +126,16 @@ async function combat(G, M, k, connu) {
     if (estMiTemps(M)) {
       $('mact').innerHTML = ''; foot.sifflet(2);
       await dire(`Mi-temps : ${M.score[k]} - ${M.score[1 - k]}.`, 900);
-      G.scout[G.semaine] = true; connu = true;
+      if (!tuto) G.scout[G.semaine] = true; connu = true;
       const adapte = iaMiTemps(M, 1 - k, C.rng);
-      await miTemps(G, M, k, adapte);
+      if (tuto) await conseil(['C\'est la mi-temps. Tu peux faire entrer des remplaçants (ils arrivent avec 100 de souffle), changer de style ou d\'orientation. Offensif : ta chance de départ monte, mais la leur aussi.']);
+      await miTemps(G, M, k, adapte, tuto);
       secondePeriode(M); vu[0] = M.xg[0]; vu[1] = M.xg[1]; T.placer(); T.coupEnvoi(); maj();
       if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`, 1100);
       foot.sifflet(); await dire('Deuxième période ! Les deux chances de marquer repartent de leur base.', 1000);
     }
     rapide.on = false; T.vitesse = 1;
+    if (tuto) await astuces(M, k, vus);
     const monChoix = await choisirAttaque(M, k, connu);
     T.placer();
     const choix = []; choix[k] = monChoix; choix[1 - k] = choixIA(M, 1 - k);
@@ -202,11 +239,11 @@ function changements(M, k, titre, miTemps = false) {
 }
 
 // ------------------------------------------------------------------ mi-temps
-async function miTemps(G, M, k, adapte) {
+async function miTemps(G, M, k, adapte, amical = false) {
   const moi = M.sides[k], lui = M.sides[1 - k], d = M.score[k] - M.score[1 - k];
   const ph = phraseStyle(moi.style, lui.style);
   const i = await choice('Mi-temps · causerie', CAUSERIES, { intro: `<p>Score : <b>${M.score[k]} - ${M.score[1 - k]}</b>. Ils jouent en ${chipStyle(lui.style)}${adapte ? ' <span class="bad">(leur coach vient de changer de plan)</span>' : ''}.</p><p class="${ph.ton === 'bon' ? 'good' : ph.ton === 'mauvais' ? 'bad' : 'muted'}">${ph.txt}</p>` });
-  toast(REACTION[effetCauserie(G, i, d > 0 ? 'gagne' : d < 0 ? 'mene' : 'nul')]);
+  if (!amical) toast(REACTION[effetCauserie(G, i, d > 0 ? 'gagne' : d < 0 ? 'mene' : 'nul')]);   // en amical, la causerie ne touche pas le moral
   await changements(M, k, 'Consignes pour la seconde période', true);
 }
 

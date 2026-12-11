@@ -20,7 +20,22 @@ await page.goto(URL); await wait(800); await shot('01-titre');
 await page.locator('#titleBtns button').first().click(); await wait(400); await shot('02a-profil');
 await page.locator('#pPrenom').fill('Fred'); await page.locator('#pNom').fill('Gauthier'); await page.locator('#pOk').click(); await wait(400); await shot('02-choix-club');
 await page.locator('.clubc[data-id="staubin"]').click(); await wait(500);
-await shot('03-intro'); await dialogues(); await wait(300); await shot('04-complexe');
+await shot('03-intro'); await dialogues(); await wait(300);
+// match amical de reprise avec les conseils de Momo
+await shot('03b-amical'); await choisir('Jouer l');
+{ let notes = false, c = 0, na = 0;
+  for (let i = 0; i < 800; i++) {
+    if (await page.locator('#ov2.on #panel2 [data-x]').count()) { c++; if (c <= 3) await shot('03c-conseil-' + c); await page.locator('#panel2 [data-x]').click(); await wait(300); if (notes) break; continue; }
+    if (await page.locator('#ov2.on').count()) { await page.locator('#panel2 button').first().click(); await wait(300); continue; }
+    if (await page.locator('#ov.on #tGo').count()) { await page.locator('#panel #tGo').click(); await wait(400); continue; }
+    if (await page.locator('#ov.on #aGo').count()) { await page.locator('#aGo').click(); await wait(300); continue; }
+    if (await page.locator('#ov.on #panel', { hasText: 'Homme du match' }).count()) { await shot('03d-amical-notes'); await page.locator('#panel [data-x]').click(); notes = true; await wait(500); continue; }
+    if (await page.locator('#mact [data-a]').count()) { na++; await page.locator('#mact [data-a]').nth(na % 4).click(); await wait(300); continue; }
+    await page.locator('#mlog').click({ timeout: 500 }).catch(() => {}); await wait(200);
+  }
+  console.log('amical : conseils', c, 'actions', na);
+}
+await dialogues(); await wait(300); await shot('04-complexe');
 // marcher au toucher vers le vestiaire
 await page.mouse.click(120, 300); await wait(1500); await shot('05-marche');
 // séance avec Momo : thème puis intensité (plus de mini-jeu)

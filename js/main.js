@@ -10,7 +10,7 @@ import * as Banque from './ia/banque.js';
 import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
 import * as Tel from './ui/telephone.js';
-import { jourDeMatch, matchRapide } from './ui/match-ui.js';
+import { jourDeMatch, matchRapide, matchAmical } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
 import { ecranReglagesIA } from './ui/reglages-ia.js';
 import { ecusson, lookJoueur } from './ui/art.js';
@@ -21,7 +21,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.24.2';
+export const VERSION = '0.25';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -427,6 +427,12 @@ async function startGame(g, fresh = false) {
         'Important : une journée ne passe pas toute seule. Quand tu as fini ce que tu voulais faire, touche « Finir la journée » en bas de l\'écran. On passe alors au jour suivant.',
         'Une séance par jour au maximum, et une action de bureau (vidéo ou président). Le dimanche, c\'est match !',
       ], ADJOINT.nom);
+      // match amical de reprise (idée de Fred) : pour apprendre le match, contre une équipe très faible
+      const am = await choice('Match amical de reprise', [
+        { t: 'Jouer l\'amical', sub: 'Contre une équipe très faible, avec les conseils de Momo. Conseillé pour découvrir le match.' },
+        { t: 'Passer', sub: 'Directement à la reprise du championnat.' },
+      ]);
+      if (am === 0) { await matchAmical(g); W.placer(W.DEPART.x, W.DEPART.y, 'up'); M.majHud(); }
       const nb = Tel.recevoir(g, C.rng); persist(true); M.majHud(); Tel.notifier(nb); Tel.preparer(C.G);
     } finally { C.busy = false; }
   }

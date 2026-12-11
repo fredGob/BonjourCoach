@@ -75,6 +75,14 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.25 : match amical de reprise (pseudo-tutoriel)
+
+- En début de partie, après l'arrivée au club, Momo propose un amical (« Jouer l'amical » ou « Passer »).
+- Adversaire : AS Petit-Bourg, 10 points de niveau sous notre moyenne, style battu par le nôtre, IA en mode facile (`adversaireAmical`, `preparerAmical` dans js/engine/semaine.js).
+- Rien n'est enregistré : ni classement, ni fatigue, ni moral (la causerie de mi-temps n'a pas d'effet), ni scouting.
+- Conseils de Momo pendant le match, une fois chacun selon la situation : début (jauges, familles d'actions), chance ≥ 25 % (frapper ou construire), leur chance ≥ 25 % (défendre), frappe ratée, but, On pousse, bouton d'aide, mi-temps.
+- Correctif : la minute affichée ne dépasse plus 45' en fin de 1re mi-temps.
+
 ## v0.24 : « Chance de marquer » qui ne retombe pas (retours de Fred)
 
 - La jauge s'appelle **Chance de marquer** (en %) : la chance de but de la prochaine frappe, sans plafond (jusqu'à 100 %).
