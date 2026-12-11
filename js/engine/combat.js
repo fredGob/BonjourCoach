@@ -14,7 +14,7 @@ import { STYLES, duel } from './tactique.js';
 import { qualites } from './qualites.js';
 
 export const TOURS = 9;              // 9 tours de 5 minutes par mi-temps
-export const XG_MAX = +(globalThis.process?.env?.BC_XGMAX) || 0.6;   // plafond de la chance de marquer
+export const XG_MAX = +(globalThis.process?.env?.BC_XGMAX) || 1;   // plafond de la chance de marquer : 100 % (choix de Fred)
 const env = globalThis.process?.env || {};
 const GAIN = +env.BC_GAIN || 1;     // échelle des variations d'xG (réglée avec tools/simule.mjs)
 const EXPO = +env.BC_EXPO || 1.3;    // poids du niveau : rapport Attaque / Défense à cette puissance
@@ -286,7 +286,7 @@ export function chanceCritique(M, k) { return clamp(0.10 * Math.pow(statEffectiv
 const FINISSEURS = { l: ['ATT', 'MIL'], q: ['finition', 'sang_froid'] }, GARDIEN = { l: ['GB'], q: ['reflexes', 'mains', 'placement'] };
 export function chanceBut(M, k) {
   const f = (groupe(M.sides[k], FINISSEURS) - reference('fin', FINISSEURS)) - (groupe(M.sides[1 - k], GARDIEN) - reference('gb', GARDIEN));
-  return clamp(M.xg[k] * (1 + clamp(f * 0.008, -0.2, 0.2)), 0.01, 0.95);
+  return clamp(M.xg[k] * (1 + clamp(f * 0.008, -0.2, 0.2)), 0.01, 1);
 }
 // joue un tour complet : choix = [id attaque équipe 0, id attaque équipe 1]. Renvoie la liste des événements.
 export function jouerTour(M, choix) {

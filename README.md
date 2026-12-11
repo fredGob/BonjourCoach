@@ -77,7 +77,7 @@ Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `i
 
 ## v0.24 : « Chance de marquer » qui ne retombe pas (retours de Fred)
 
-- La jauge s'appelle **Chance de marquer** (en %) : la chance de but de la prochaine frappe, plafond 60 %.
+- La jauge s'appelle **Chance de marquer** (en %) : la chance de but de la prochaine frappe, sans plafond (jusqu'à 100 %).
 - **Une frappe ratée ne la fait pas baisser** (l'adversaire relance vite : sa chance prend +8 %). Après un but, les deux jauges reviennent à leur base.
 - Grosses valeurs : constructions +10 à +18 %, défenses −10 à −15 % sur l'adversaire, ballon perdu +8 % pour l'adversaire. Une Finition ne construit pas : elle frappe avec la chance du moment.
 - **On pousse !** une seule fois par match.
