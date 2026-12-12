@@ -40,6 +40,7 @@ export async function jourDeMatch() {
   await combat(G, M, k, !!G.scout[G.semaine]);
   const notes = noter(M, C.rng);
   await ecranNotes(G, M, k, notes);
+  await ecranStats(M, k);
   const rangAvant = rang(G.S, G.me);
   cloturerSemaine(G, M, k, notes, C.rng);
   $('match').classList.remove('on');
@@ -57,6 +58,7 @@ export async function matchAmical(G) {
   const { M, k } = preparerAmical(G, C.rng, lui);
   await combat(G, M, k, true, true);
   await ecranNotes(G, M, k, noter(M, C.rng));
+  await ecranStats(M, k);
   $('match').classList.remove('on');
   await conseil(['Voilà pour l\'échauffement ! Le vrai championnat reprend dimanche. Retiens : construire fait monter ta chance de marquer, défendre fait baisser la leur, et c\'est toi qui choisis quand frapper.']);
 }
@@ -86,6 +88,7 @@ export async function matchRapide(G) {
   const { M, k } = preparerMatch(G, C.rng);
   await combat(G, M, k, true);
   await ecranNotes(G, M, k, noter(M, C.rng));
+  await ecranStats(M, k);
   $('match').classList.remove('on');
 }
 
@@ -247,6 +250,78 @@ async function miTemps(G, M, k, adapte, amical = false) {
   await changements(M, k, 'Consignes pour la seconde période', true);
 }
 
+// ------------------------------------------------------------------ statistiques (après les notes)
+const C_NOUS = '#d8b040', C_EUX = '#8ab0c8';
+function ecranStats(M, k) {
+  const moi = M.sides[k], lui = M.sides[1 - k], E = M.events;
+  const nom = id => { const j = M.sides.map(sd => joueur(sd, id)).find(Boolean); return j ? `${j.prenom[0]}. ${j.nom}` : '?'; };
+  const fin = 90 + 5 * (M.add || 0);
+  const att = E.filter(e => e.type === 'attaque'), buts = E.filter(e => e.type === 'but');
+  const par = q => { const a = att.filter(e => e.k === q), tirs = a.filter(e => e.tir);
+    return { n: a.length, ok: a.filter(e => !e.rate).length, tirs: tirs.length, cadres: E.filter(e => (e.type === 'but' || e.type === 'arret') && e.k === q).length,
+      buts: M.score[q], xg: M.xgTotal[q], best: tirs.reduce((m, e) => Math.max(m, e.xg || 0), 0),
+      fam: f => a.filter(e => e.fam === f).length, liste: a }; };
+  const P = [par(k), par(1 - k)];
+  const mn = e => e.add ? `90+${Math.max(1, e.min - 90 || 2)}'` : `${e.min}'`;
+
+  // 1. frise des buts
+  const X = m => 20 + 400 * Math.min(m, fin) / fin;
+  const frise = `<svg viewBox="0 0 440 92" class="stsvg">
+    <line x1="20" y1="46" x2="420" y2="46" stroke="#5a665e" stroke-width="2"/>
+    <line x1="${X(45)}" y1="34" x2="${X(45)}" y2="58" stroke="#5a665e" stroke-dasharray="3 3"/>
+    ${fin > 90 ? `<rect x="${X(90)}" y="43" width="${X(fin) - X(90)}" height="6" fill="#5a665e"/>` : ''}
+    <text x="20" y="66" class="stax">0'</text><text x="${X(45)}" y="72" class="stax" text-anchor="middle">MT</text><text x="${X(90)}" y="66" class="stax" text-anchor="middle">90'</text>
+    ${buts.map(e => { const nous = e.k === k, x = X(e.add ? 90 + (fin - 90) / 2 : e.min), y = nous ? 22 : 70;
+      return `<line x1="${x}" y1="46" x2="${x}" y2="${y}" stroke="${nous ? C_NOUS : C_EUX}"/><circle cx="${x}" cy="${y}" r="7" fill="${nous ? C_NOUS : C_EUX}"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="9" fill="#111">⚽</text>`; }).join('')}
+    <text x="430" y="22" class="stax" text-anchor="end" fill="${C_NOUS}">${esc(moi.club.court)}</text><text x="430" y="76" class="stax" text-anchor="end" fill="${C_EUX}">${esc(lui.club.court)}</text>
+  </svg>`;
+  const listeButs = buts.length ? `<div class="stbuts">${buts.map(e => `<div class="${e.k === k ? 'n' : 'e'}"><b>${mn(e)}</b> ${esc(nom(e.tid))}${e.pid ? ` <small>(passe ${esc(nom(e.pid))})</small>` : ''}</div>`).join('')}</div>` : '<p class="muted" style="text-align:center">Aucun but.</p>';
+
+  // 2. face-à-face
+  const ligne = (lib, a, b, txt = v => v) => { const t = a + b || 1;
+    return `<div class="stl"><div class="stv"><span>${txt(a, 0)}</span><em>${lib}</em><span>${txt(b, 1)}</span></div>
+      <div class="stb"><i style="width:${100 * a / t}%;background:${C_NOUS}"></i><i style="width:${100 * b / t}%;background:${C_EUX}"></i></div></div>`; };
+  const pc = v => `${Math.round(100 * v)} %`;
+  const face = [
+    ligne('Frappes', P[0].tirs, P[1].tirs),
+    ligne('Frappes cadrées', P[0].cadres, P[1].cadres),
+    ligne('Chances cumulées (xG)', P[0].xg, P[1].xg, v => v.toFixed(2).replace('.', ',')),
+    ligne('Meilleure occasion', P[0].best, P[1].best, pc),
+    ligne('Attaques réussies', P[0].n ? P[0].ok / P[0].n : 0, P[1].n ? P[1].ok / P[1].n : 0, (v, i) => `${P[i].ok}/${P[i].n}`),
+    ...Object.entries(FAMILLES).map(([f, lib]) => ligne(`Actions ${lib === "Défense" ? "de défense" : lib === "Finition" ? "de finition" : "de construction"}`, P[0].fam(f), P[1].fam(f))),
+  ].join('');
+
+  // 3. courbe des « Chance de marquer » (le momentum)
+  const pts = M.courbe || [], H = 120, Y = v => 10 + H * (1 - Math.min(1, v) / ymax);
+  const ymax = Math.max(0.3, Math.ceil(Math.max(...pts.map(p => Math.max(p.xg[0], p.xg[1])), 0) * 10) / 10);
+  const chemin = q => pts.map((p, i) => i === 0 ? `M${X(p.min)},${Y(p.xg[q])}` : (pts[i - 1].min === p.min || p.min === 45 && pts[i - 1].min <= 45) ? `M${X(p.min)},${Y(p.xg[q])}` : `H${X(p.min)}V${Y(p.xg[q])}`).join('');
+  const courbe = `<svg viewBox="0 0 440 ${H + 34}" class="stsvg">
+    ${[0, 0.5, 1].map(f => `<line x1="20" x2="420" y1="${Y(f * ymax)}" y2="${Y(f * ymax)}" stroke="#35423b"/><text x="16" y="${Y(f * ymax) + 4}" class="stax" text-anchor="end">${Math.round(100 * f * ymax)}</text>`).join('')}
+    <line x1="${X(45)}" x2="${X(45)}" y1="10" y2="${10 + H}" stroke="#5a665e" stroke-dasharray="3 3"/>
+    <path d="${chemin(1 - k)}" fill="none" stroke="${C_EUX}" stroke-width="2.5"/>
+    <path d="${chemin(k)}" fill="none" stroke="${C_NOUS}" stroke-width="2.5"/>
+    ${buts.map(e => `<circle cx="${X(e.add ? 90 + (fin - 90) / 2 : e.min)}" cy="${10 + H + 8}" r="5" fill="${e.k === k ? C_NOUS : C_EUX}"/>`).join('')}
+    <text x="20" y="${H + 32}" class="stax">0'</text><text x="${X(45)}" y="${H + 32}" class="stax" text-anchor="middle">45'</text><text x="${X(90)}" y="${H + 32}" class="stax" text-anchor="middle">90'</text>
+  </svg>
+  <p class="muted" style="font-size:12px;margin-top:2px"><b style="color:${C_NOUS}">${esc(moi.club.court)}</b> et <b style="color:${C_EUX}">${esc(lui.club.court)}</b> : chance de marquer de la prochaine frappe (en %), tour après tour. Points en bas : les buts.</p>`;
+
+  // 4. attaques jouées par chaque équipe
+  const detail = liste => { const m = new Map();
+    for (const e of liste) { const r = m.get(e.nom) || { nom: e.nom, fam: e.fam, n: 0, ok: 0, buts: 0 }; r.n++; if (!e.rate) r.ok++; if (e.ko) r.buts++; m.set(e.nom, r); }
+    const rows = [...m.values()].sort((a, b) => b.n - a.n);
+    return rows.length ? `<table class="sttab"><tr><th>Attaque</th><th>Jouée</th><th>Réussie</th></tr>${rows.map(r => `<tr><td>${esc(r.nom)}${r.fam === 'finition' ? ' 🎯' : ''}${r.buts ? ` <small>${'⚽'.repeat(r.buts)}</small>` : ''}<br><small class="muted">${FAMILLES[r.fam] || ''}</small></td><td>${r.n}</td><td>${r.ok}</td></tr>`).join('')}</table>` : '<p class="muted">Aucune.</p>'; };
+
+  openPanel(`<h3>Statistiques du match</h3>
+    <p style="text-align:center;font-size:18px;margin:4px 0"><b style="color:${C_NOUS}">${esc(moi.club.court)}</b> ${M.score[k]} - ${M.score[1 - k]} <b style="color:${C_EUX}">${esc(lui.club.court)}</b></p>
+    <div class="sect">Les buts</div>${frise}${listeButs}
+    <div class="sect">Face-à-face</div>${face}
+    <div class="sect">Chance de marquer pendant le match</div>${courbe}
+    <div class="sect">Attaques de ${esc(moi.club.nom)}</div>${detail(P[0].liste)}
+    <div class="sect">Attaques de ${esc(lui.club.nom)}</div>${detail(P[1].liste)}
+    <div class="row"><button class="btn primary" data-x>Continuer</button></div>`, { close: false });
+  return whenClosed();
+}
+
 // ------------------------------------------------------------------ notes
 const couleurNote = n => n >= 8 ? '#6fae6a' : n >= 6.5 ? '#a8c870' : n >= 5.5 ? '#d8b040' : '#e07a6a';
 async function ecranNotes(G, M, k, notes) {
@@ -263,6 +338,6 @@ async function ecranNotes(G, M, k, notes) {
     <p class="muted" style="font-size:14px">Homme du match : <b>${esc(hj.prenom)} ${esc(hj.nom)}</b> (${homme[1]}).</p>
     <div class="notes">${lignes.map(({ j, n, st }) => `<div class="pl"><span class="po ${j.poste}">${j.poste}</span><span class="nm">${esc(j.prenom)} ${esc(j.nom)}<small>${detail(st)}</small></span><span class="lv"><span class="nt" style="background:${couleurNote(n)}">${n}</span></span></div>`).join('')}</div>
     <div class="row"><button class="btn primary" data-x>Continuer</button></div>`, { close: false });
-  tap($('panel').querySelector('[data-x]'), () => closePanel());
+  // openPanel branche déjà [data-x] sur closePanel : pas de second tap (il fermerait l'écran suivant)
   await whenClosed();
 }

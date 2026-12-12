@@ -21,7 +21,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.25.2';
+export const VERSION = '0.26';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 

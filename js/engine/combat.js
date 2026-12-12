@@ -154,7 +154,7 @@ export function coherence(side, style = side.style) {
 
 // side = { club, onze, style, formation, orientation, maitrise, je, banc, ia }
 export function creerMatch(dom, ext, rng) {
-  const M = { rng, t: 0, mitemps: 1, score: [0, 0], events: [], sides: [dom, ext], stats: {}, fini: false, changements: [0, 0], tirs: [0, 0], xgTotal: [0, 0] };
+  const M = { rng, t: 0, mitemps: 1, score: [0, 0], events: [], sides: [dom, ext], stats: {}, fini: false, changements: [0, 0], tirs: [0, 0], xgTotal: [0, 0], courbe: [] };
   M.souffle = {};
   for (const s of M.sides) for (const o of s.onze) { M.stats[o.id] = { buts: 0, passes: 0, arrets: 0, entre: 0, sorti: null }; M.souffle[o.id] = 100; }
   nouvellePeriode(M);
@@ -173,6 +173,7 @@ function nouvellePeriode(M) {
   M.xg = [baseXg(M, 0), baseXg(M, 1)];
   M.crans = [{ att: 0, def: 0, vit: 0 }, { att: 0, def: 0, vit: 0 }];
   M.t = 0;
+  M.courbe?.push({ min: (M.mitemps - 1) * 45, xg: [...M.xg] });   // évolution des jauges, pour l'écran de stats
 }
 export const estMiTemps = M => M.mitemps === 1 && M.t >= TOURS;
 export function secondePeriode(M) {
@@ -294,10 +295,11 @@ export function jouerTour(M, choix) {
   for (const k of [0, 1]) if (M.sides[k].ia) changementsIA(M, k);
   const out = [], ordre = premier(M) === 0 ? [0, 1] : [1, 0];
   out.push({ type: 'premier', k: ordre[0] });
-  for (const k of ordre) {
+  ordre.forEach((k, i) => {
     const a = attaquesDispo(M, k).find(x => x.id === choix[k]) || attaquesDe(M.sides[k])[0];
     agir(M, k, a, out);
-  }
+    M.courbe?.push({ min: (M.mitemps - 1) * 45 + 5 * M.t + 2.5 * (i + 1), xg: [...M.xg] });
+  });
   M.t++;
   if (M.mitemps === 2 && M.t === TOURS && M.add == null) {
     // temps additionnel : 0, 1 ou 2 tours (un peu plus si beaucoup de changements)
@@ -340,7 +342,7 @@ function frapper(M, k, min, ev, out) {
     M.xg[k] = baseXg(M, k);   // après un but, seule la jauge du buteur repart de sa base ; celle de l'adversaire ne bouge pas (choix de Fred)
     const pid = rng.chance(0.75) ? rng.weighted(s.onze.filter(o => o.id !== tid).map(o => [o.id, { ATT: 2, MIL: 3.5, DEF: 1, GB: 0.1 }[o.poste] || 0.3])) : null;
     M.score[k]++; M.stats[tid].buts++; if (pid) M.stats[pid].passes++;
-    out.push({ type: 'but', k, min, tid, pid, xg });
+    out.push({ type: 'but', k, min, tid, pid, xg, add: M.mitemps === 2 && M.t >= TOURS });
   } else {
     bouge(M, d, RELANCE);   // frappe ratée : notre chance reste, mais ils relancent vite (leur chance monte)
     const gb = M.sides[d].onze.find(o => o.poste === 'GB');

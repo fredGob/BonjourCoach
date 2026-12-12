@@ -29,6 +29,7 @@ await shot('03b-amical'); await choisir('Jouer l');
     if (await page.locator('#ov2.on').count()) { await page.locator('#panel2 button').first().click(); await wait(300); continue; }
     if (await page.locator('#ov.on #tGo').count()) { await page.locator('#panel #tGo').click(); await wait(400); continue; }
     if (await page.locator('#ov.on #aGo').count()) { await page.locator('#aGo').click(); await wait(300); continue; }
+    if (await page.locator('#ov.on #panel', { hasText: 'Statistiques du match' }).count()) { await shot('03e-amical-stats'); await page.locator('#panel [data-x]').click(); await wait(500); continue; }
     if (await page.locator('#ov.on #panel', { hasText: 'Homme du match' }).count()) { await shot('03d-amical-notes'); await page.locator('#panel [data-x]').click(); notes = true; await wait(500); continue; }
     if (await page.locator('#mact [data-a]').count()) { na++; await page.locator('#mact [data-a]').nth(na % 4).click(); await wait(300); continue; }
     await page.locator('#mlog').click({ timeout: 500 }).catch(() => {}); await wait(200);
@@ -66,7 +67,7 @@ let n = 0;
 for (let i = 0; i < 600; i++) {
   if (await page.locator('#ov2.on').count()) { await shot('19-mitemps-causerie'); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
   if (await page.locator('#ov.on #aGo').count()) { await shot('20-mitemps'); await page.locator('#aGo').click(); await wait(300); continue; }
-  if (await page.locator('#ov.on .notes').count()) { await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(500); break; }
+  if (await page.locator('#ov.on .notes').count()) { await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(600); await shot('21b-stats'); await page.locator('#panel [data-x]').click(); await wait(500); break; }
   if (await page.locator('#mact [data-a]').count()) { n++; if (n === 1) await shot('18b-attaques'); await page.locator('#mact [data-a]').nth(n % 4).click(); await wait(400); if (n === 2) await shot('18c-tour'); continue; }
   if (n >= 1 && n <= 3 && i % 3 === 0) await shot('18d-combat-' + i);
   await wait(250);

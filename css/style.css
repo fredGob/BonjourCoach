@@ -341,3 +341,16 @@ body.retour-flottant .bbtn{position:absolute;left:50%;transform:translateX(-50%)
 .controls .hint{align-items:flex-end;text-align:right;font-size:calc(12.5px*var(--fs));min-width:0}
 body.retour-flottant .bbtn.press{transform:translateX(-50%) translateY(3px)}
 body.retour-flottant #bA{visibility:hidden}
+.stsvg{width:100%;display:block}
+.stax{font-size:11px;fill:#a9b0a6}
+.stbuts{display:flex;flex-direction:column;gap:3px;font-size:14px;margin:2px 0 4px}
+.stbuts .e{text-align:right}
+.stl{margin:7px 0}
+.stv{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-variant-numeric:tabular-nums}
+.stv em{font-style:normal;font-size:12px;color:var(--ink2)}
+.stb{display:flex;gap:3px;height:7px;margin-top:3px}
+.stb i{display:block;border-radius:4px;min-width:3px}
+.sttab{width:100%;border-collapse:collapse;font-size:14px}
+.sttab th{font-weight:400;color:var(--ink2);font-size:12px;text-align:right;padding:2px 4px}
+.sttab th:first-child,.sttab td:first-child{text-align:left}
+.sttab td{padding:5px 4px;border-bottom:1px solid #35423b;text-align:right;font-variant-numeric:tabular-nums}

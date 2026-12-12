@@ -75,6 +75,12 @@ Résultats actuels : voir la section v0.8.
 
 Comme Brumes : SSL activé, dossier `bonjour-coach/` dans `public_html/` avec `index.html`, `manifest.webmanifest`, `sw.js`, `.htaccess` et les dossiers `css/`, `js/`, `icons/`. À chaque mise à jour, changer `VERSION` dans `sw.js` et `js/main.js`.
 
+## v0.26 : écran de statistiques après les notes (demande de Fred)
+
+- Après les notes, un écran « Statistiques du match » : frise des buts (minute, buteur, passeur), face-à-face des deux équipes (frappes, frappes cadrées, chances cumulées en xG, meilleure occasion, attaques réussies, actions par famille), courbe des deux « Chance de marquer » tour après tour (le momentum), détail des attaques jouées et réussies par chaque équipe.
+- Le moteur enregistre M.courbe (jauges après chaque action) ; les buts portent `add` s'ils tombent dans le temps additionnel.
+- Correctif : l'écran des notes refermait l'écran suivant (double fermeture sur [data-x]).
+
 ## v0.25.2 : plus de liserés de couleur
 
 - Retour de Fred : les boutons de style (écran tactique) n'ont plus de bordure colorée en bas ; à la mi-temps, le soulignement vert/rouge est remplacé par la couleur du texte.
