@@ -323,10 +323,10 @@ body.retour-flottant .bbtn{position:absolute;left:50%;transform:translateX(-50%)
 .tresume{display:flex;align-items:center;gap:8px}
 .tresume .tadv{flex:1}
 .tstyles{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
-.tst{background:var(--card2);border:2px solid transparent;border-radius:9px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;border-bottom:4px solid var(--c)}
+.tst{background:var(--card2);border:2px solid transparent;border-radius:9px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .tst b{font-size:14px;font-weight:700}
 .tst small{font-size:11px;min-height:13px}
-.tst.on{border-color:var(--accent);border-bottom-color:var(--c);background:#3a3420}
+.tst.on{border-color:var(--accent);background:#3a3420}
 .tst .ok{color:#8fd08a}.tst .ko{color:#e88a7a}
 .trow{margin:6px 0}
 .tastuce{font-size:12px;margin:6px 2px 0;text-align:center}

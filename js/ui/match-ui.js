@@ -217,7 +217,7 @@ function changements(M, k, titre, miTemps = false) {
     const draw = () => {
       const p = openPanel(`<h3>${titre}</h3>
         ${miTemps ? `<div class="sect">Style (eux : ${STYLES[lui.style].nom})</div>
-        <div class="seg">${CYCLE.map(s => `<button data-s="${s}" class="${moi.style === s ? 'on' : ''}" style="${duel(s, lui.style) > 0 ? 'box-shadow:inset 0 -3px 0 #6fae6a' : duel(s, lui.style) < 0 ? 'box-shadow:inset 0 -3px 0 #c8584a' : ''}">${STYLES[s].court}</button>`).join('')}</div>
+        <div class="seg">${CYCLE.map(s => `<button data-s="${s}" class="${moi.style === s ? 'on' : ''}" style="${moi.style === s ? '' : duel(s, lui.style) > 0 ? 'color:#8fd08a' : duel(s, lui.style) < 0 ? 'color:#e88a7a' : ''}">${STYLES[s].court}</button>`).join('')}</div>
         <p class="muted" style="font-size:13px">Vert : ton style bat le leur. Changer de style change tes 4 attaques. Maîtrise de ${STYLES[moi.style].nom} : ${Math.round(moi.maitrise[moi.style])}.</p>
         <div class="sect">Orientation</div>
         <div class="seg">${Object.entries(ORIENTATIONS).map(([o, O]) => `<button data-or="${o}" class="${moi.orientation === o ? 'on' : ''}">${O.nom}</button>`).join('')}</div>` : ''}
