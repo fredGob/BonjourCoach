@@ -1,5 +1,5 @@
-// Terrain du match, horizontal, aux vraies proportions (105 × 68) : les 22 joueurs en pions numérotés.
-// Notre équipe attaque de gauche à droite (dans le code : « vers le haut », le dessin fait pivoter le terrain). Chaque attaque a sa petite animation (le ballon passe de joueur en joueur),
+// Terrain du match aux vraies proportions (105 × 68), vu de la tribune latérale en pixel-art : les 22 joueurs en petits bonshommes,
+// le numéro du porteur du ballon au-dessus de sa tête. Notre équipe attaque de gauche à droite (dans le code : « vers le haut »). Chaque attaque a sa petite animation (le ballon passe de joueur en joueur),
 // une attaque ratée finit chez l'adversaire, un KO finit au fond des filets.
 // Coordonnées « terrain » : x de 0 à 68 (gauche → droite), y de 0 (but du haut) à 105 (notre but).
 import { joueur } from '../engine/combat.js';
@@ -50,53 +50,101 @@ export function creerTerrain(cv, M, k) {
   T.proche = (kk, pt) => T.joueurs[kk].filter(p => p.poste !== 'GB').reduce((b, p) => Math.hypot(p.x - pt.x, p.y - pt.y) < Math.hypot(b.x - pt.x, b.y - pt.y) ? p : b);
 
   // ------------------------------------------------------------------ dessin
+  // Vue de la tribune latérale, en pixel-art : la longueur à l'horizontale (notre but à gauche), la largeur s'enfonce vers le haut
+  // avec un léger décalage vers la droite (projection oblique). On dessine sur une petite toile (1 pixel d'art = PIX px à l'écran),
+  // agrandie sans lissage.
+  const PIX = 2, SH = 0.3, KY = 0.95, HAUT_SPRITE = 9;
+  const art = document.createElement('canvas'), ac = art.getContext('2d');
+  let AW = 0, AH = 0;
   T.redim = () => {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
-    ech = Math.min((W - 26) / LONG, (H - 12) / LARG); ox = (W - LONG * ech) / 2; oy = (H - LARG * ech) / 2;
+    AW = Math.ceil(W / PIX); AH = Math.ceil(H / PIX); art.width = AW; art.height = AH;
+    ech = Math.min((AW - 8) / (LONG + LARG * SH), (AH - HAUT_SPRITE - 4) / (LARG * KY));
+    ox = (AW - (LONG + LARG * SH) * ech) / 2; oy = (AH - LARG * KY * ech) / 2 + HAUT_SPRITE / 2;
   };
-  // terrain → écran : la longueur à l'horizontale, notre but à gauche
-  const SX = (x, y) => ox + (LONG - y) * ech, SY = (x, y) => oy + x * ech;
-  // tracé du terrain dans un repère pivoté d'un quart de tour (coordonnées terrain × ech)
-  const X = x => x * ech, Y = y => y * ech;
-  function pelouse() {
-    ctx.setTransform(devicePixelRatio || 1, 0, 0, devicePixelRatio || 1, 0, 0);
-    ctx.fillStyle = '#2f5f2e'; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.translate(ox + LONG * ech, oy); ctx.rotate(Math.PI / 2);
-    for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 2 ? '#3d7a3a' : '#43833f'; ctx.fillRect(X(0) - 4, Y(i * LONG / 14), LARG * ech + 8, LONG * ech / 14 + 1); }
-    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(1.2, ech * 0.22);
-    ctx.strokeRect(X(0), Y(0), LARG * ech, LONG * ech);
-    ctx.beginPath(); ctx.moveTo(X(0), Y(52.5)); ctx.lineTo(X(68), Y(52.5)); ctx.stroke();
-    ctx.beginPath(); ctx.arc(X(34), Y(52.5), 9.15 * ech, 0, 7); ctx.stroke();
-    for (const haut of [true, false]) {
-      const y0 = haut ? 0 : LONG, s = haut ? 1 : -1;
-      ctx.strokeRect(X(13.84), Y(haut ? 0 : LONG - 16.5), 40.32 * ech, 16.5 * ech);
-      ctx.strokeRect(X(24.84), Y(haut ? 0 : LONG - 5.5), 18.32 * ech, 5.5 * ech);
-      ctx.beginPath(); ctx.arc(X(34), Y(y0 + s * 11), 9.15 * ech, haut ? 0.65 : Math.PI + 0.65, haut ? Math.PI - 0.65 : 2 * Math.PI - 0.65); ctx.stroke();
-      // but et filet (gonflé après un but)
-      const g = T.filet && (T.filet.haut === haut) ? T.filet.v : 0;
-      ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(X(30.34), Y(haut ? -2.4 - g : LONG), 7.32 * ech, (2.4 + g) * ech);
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, ech * 0.4);
-      ctx.strokeRect(X(30.34), Y(haut ? -2.4 - g : LONG), 7.32 * ech, (2.4 + g) * ech);
-      ctx.lineWidth = Math.max(1.2, ech * 0.22); ctx.strokeStyle = 'rgba(255,255,255,.75)';
-    }
-    ctx.restore();
+  // terrain (x largeur 0 = tribune d'en face, y longueur 0 = but adverse) → petite toile ; h = hauteur en mètres
+  const PX = (x, y) => ox + ((LONG - y) + (LARG - x) * SH) * ech;
+  const PY = (x, y, h = 0) => oy + (x * KY - h) * ech;
+  // tracés au pixel près (pas d'anticrénelage) : segments de Bresenham
+  function seg(x0, y0, x1, y1) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let e = dx + dy;
+    for (let i = 0; i < 2000; i++) { ac.fillRect(x0, y0, 1, 1); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
   }
-  function pions() {
-    const r = Math.max(8, ech * 2.2);
-    ctx.font = `bold ${Math.round(r * 1.05)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const kk of [1 - k, k]) for (const p of T.joueurs[kk]) {
-      const x = SX(p.x, p.y), y = SY(p.x, p.y), c = coul[kk], gb = p.poste === 'GB';
-      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + r * 0.75, r * 0.95, r * 0.42, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = gb ? c.gb : c.fond; ctx.strokeStyle = T.actif === p ? '#ffe680' : gb ? '#222' : c.bord;
-      ctx.lineWidth = T.actif === p ? 3 : 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = gb ? '#222' : c.bord; ctx.fillText(p.num, x, y + 0.5);
+  const trait = pts => { for (let i = 1; i < pts.length; i++) seg(PX(...pts[i - 1]), PY(...pts[i - 1]), PX(...pts[i]), PY(...pts[i])); };
+  const arc = (cx, cy, r, a0, a1) => { const l = []; for (let i = 0; i <= 24; i++) { const a = a0 + (a1 - a0) * i / 24; l.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } trait(l); };
+  function quad(pts) { ac.beginPath(); pts.forEach(([x, y], i) => { const X = Math.round(PX(x, y)), Y = Math.round(PY(x, y)); i ? ac.lineTo(X, Y) : ac.moveTo(X, Y); }); ac.closePath(); ac.fill(); }
+  function pelouse() {
+    ac.fillStyle = '#1d2d1f'; ac.fillRect(0, 0, AW, AH);
+    ac.fillStyle = '#2e5a2a'; quad([[-3, -4], [LARG + 3, -4], [LARG + 3, LONG + 4], [-3, LONG + 4]]);
+    for (let i = 0; i < 14; i++) { ac.fillStyle = i % 2 ? '#3d7f38' : '#45893f'; quad([[0, i * 7.5], [LARG, i * 7.5], [LARG, (i + 1) * 7.5], [0, (i + 1) * 7.5]]); }
+    ac.fillStyle = '#e6efdc';
+    trait([[0, 0], [LARG, 0], [LARG, LONG], [0, LONG], [0, 0]]); trait([[0, 52.5], [LARG, 52.5]]);
+    arc(34, 52.5, 9.15, 0, 2 * Math.PI);
+    for (const y0 of [0, LONG]) {
+      const s = y0 ? -1 : 1;
+      trait([[13.84, y0], [13.84, y0 + 16.5 * s], [54.16, y0 + 16.5 * s], [54.16, y0]]);
+      trait([[24.84, y0], [24.84, y0 + 5.5 * s], [43.16, y0 + 5.5 * s], [43.16, y0]]);
+      arc(34, y0 + 11 * s, 9.15, s > 0 ? 0.65 : Math.PI + 0.65, s > 0 ? Math.PI - 0.65 : 2 * Math.PI - 0.65);
     }
+  }
+  // but et filet (gonflé après un but) : dessiné en deux fois, le fond avant les joueurs, les montants après ceux qui sont derrière
+  function but(haut) {
+    const y0 = haut ? 0 : LONG, s = haut ? -1 : 1, g = T.filet && (T.filet.haut === haut) ? T.filet.v : 0, prof = 2 + g, hb = 2.44;
+    const P = (x, y, h) => [Math.round(PX(x, y)), Math.round(PY(x, y, h))];
+    ac.fillStyle = 'rgba(235,240,230,.28)';
+    ac.beginPath(); [[30.34, y0, 0], [30.34, y0 + prof * s, 0], [30.34, y0 + prof * s, hb], [37.66, y0 + prof * s, hb], [37.66, y0 + prof * s, 0], [37.66, y0, 0], [37.66, y0, hb], [30.34, y0, hb]]
+      .forEach((q, i) => { const [X, Y] = P(...q); i ? ac.lineTo(X, Y) : ac.moveTo(X, Y); }); ac.closePath(); ac.fill();
+    ac.fillStyle = 'rgba(235,240,230,.5)';
+    for (const [a, b] of [[[30.34, y0 + prof * s, 0], [30.34, y0 + prof * s, hb]], [[37.66, y0 + prof * s, 0], [37.66, y0 + prof * s, hb]], [[30.34, y0 + prof * s, hb], [37.66, y0 + prof * s, hb]], [[30.34, y0, hb], [30.34, y0 + prof * s, hb]], [[37.66, y0, hb], [37.66, y0 + prof * s, hb]]]) seg(...P(...a), ...P(...b));
+    ac.fillStyle = '#ffffff';
+    for (const [a, b] of [[[30.34, y0, 0], [30.34, y0, hb]], [[37.66, y0, 0], [37.66, y0, hb]], [[30.34, y0, hb], [37.66, y0, hb]]]) seg(...P(...a), ...P(...b));
+  }
+  // un joueur : 5 × 9 pixels d'art (ombre, jambes qui alternent en course, short, maillot à manches, tête, cheveux)
+  const PEAUX = ['#e9c09a', '#d6a27a', '#b07850', '#8a5a3a', '#f0cfae'], CHEVEUX = ['#3a2414', '#1d1410', '#6b4422', '#c9a25a', '#2a2a2a', '#8a3a1a'];
+  const hache = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  function bonhomme(p, c, now) {
+    const X = Math.round(PX(p.x, p.y)), Y = Math.round(PY(p.x, p.y)), gb = p.poste === 'GB', h = hache(p.id);
+    const court = Math.hypot(p.vx || 0, p.vy || 0) > 1.2, pas = court && Math.floor(now / 110 + (h & 3)) % 2;
+    ac.fillStyle = 'rgba(0,0,0,.32)'; ac.fillRect(X - 2, Y, 5, 1);
+    if (T.actif === p) { ac.fillStyle = '#ffe680'; ac.fillRect(X - 3, Y + 1, 7, 1); }
+    // contour sombre : le joueur se détache de la pelouse, quelle que soit la couleur du maillot
+    ac.fillStyle = 'rgba(12,20,12,.85)'; ac.fillRect(X - 2, Y - 9, 5, 3); ac.fillRect(X - 3, Y - 7, 7, 4); ac.fillRect(X - 2, Y - 4, 5, 4);
+    ac.fillStyle = '#1a1a1a'; ac.fillRect(X - 1, Y - 2 - (pas ? 1 : 0), 1, pas ? 3 : 2); ac.fillRect(X + 1, Y - 2 - (pas ? 0 : court ? 1 : 0), 1, 2 + (court && !pas ? 1 : 0));
+    ac.fillStyle = gb ? '#222' : c.short; ac.fillRect(X - 1, Y - 3, 3, 1);
+    ac.fillStyle = gb ? c.gb : c.fond; ac.fillRect(X - 1, Y - 6, 3, 3);
+    ac.fillStyle = gb ? '#222' : c.bord; ac.fillRect(X - 2, Y - 6, 1, 2); ac.fillRect(X + 2, Y - 6, 1, 2);
+    ac.fillStyle = PEAUX[h % PEAUX.length]; ac.fillRect(X - 1, Y - 8, 3, 2);
+    ac.fillStyle = CHEVEUX[(h >> 3) % CHEVEUX.length]; ac.fillRect(X - 1, Y - 8, 3, 1);
   }
   function balle() {
-    const b = T.ballon, r = Math.max(3.5, ech * 0.9) * (1 + b.h * 0.6), bx = SX(b.x, b.y), by = SY(b.x, b.y);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bx + b.h * 6, by + 2 + b.h * 8, r, r * 0.5, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(bx, by - b.h * 10, r, 0, 7); ctx.fill(); ctx.stroke();
+    const b = T.ballon, h = b.h * 6, X = Math.round(PX(b.x, b.y)), Y = Math.round(PY(b.x, b.y));
+    ac.fillStyle = 'rgba(0,0,0,.4)'; ac.fillRect(X - 1, Y, 2, 1);
+    ac.fillStyle = '#ffffff'; ac.fillRect(X - 1, Math.round(PY(b.x, b.y, h)) - 2, 2, 2);
+  }
+  // les joueurs, le ballon et les buts sont dessinés du fond (tribune d'en face) vers l'avant
+  function scene(now) {
+    const objets = [];
+    for (const kk of [0, 1]) for (const p of T.joueurs[kk]) objets.push([p.x, () => bonhomme(p, coul[kk], now)]);
+    objets.push([T.ballon.x + 0.01, balle]);
+    for (const haut of [true, false]) objets.push([30.34, () => but(haut)]);
+    objets.sort((a, b) => a[0] - b[0]).forEach(o => o[1]());
+  }
+  // numéro du porteur du ballon (texte net, au-dessus de la tête)
+  function numero() {
+    const p = T.actif; if (!p || !p.num) return;
+    const X = Math.round(PX(p.x, p.y)) * PIX + PIX / 2, Y = (Math.round(PY(p.x, p.y)) - HAUT_SPRITE - 2) * PIX;
+    ctx.font = 'bold 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(p.num, X, Y); ctx.fillStyle = '#ffe680'; ctx.fillText(p.num, X, Y);
+  }
+  function dessiner(now) {
+    pelouse(); scene(now);
+    const d = window.devicePixelRatio || 1;
+    ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(art, 0, 0, AW * PIX, AH * PIX);
+    numero(); bandeau();
   }
   function bandeau() {
     if (!T.texte) return;
@@ -118,9 +166,10 @@ export function creerTerrain(cv, M, k) {
       const att = p.cible || mq ? 0 : (p.poste === 'GB' ? 0.1 : 0.24);
       const tx = c.x + (T.ballon.x - c.x) * att, ty = c.y + (T.ballon.y - c.y) * att * 0.6;
       const v = p.cible?.v || 1, f = 1 - Math.exp(-dt * 4.5 * v);
-      p.x += (tx - p.x) * f; p.y += (ty - p.y) * f;
+      const ax = p.x, ay = p.y; p.x += (tx - p.x) * f; p.y += (ty - p.y) * f;
+      if (dt > 0) { p.vx = (p.x - ax) / dt; p.vy = (p.y - ay) / dt; }
     }
-    if (W) { pelouse(); pions(); balle(); bandeau(); }
+    if (W) dessiner(now);
     boucle = requestAnimationFrame(image);
   }
   T.demarrer = () => { T.redim(); T.placer(); for (const kk of [0, 1]) for (const p of T.joueurs[kk]) Object.assign(p, repos(kk, p)); cancelAnimationFrame(boucle); boucle = requestAnimationFrame(image); };
