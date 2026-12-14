@@ -444,7 +444,8 @@ async function boot() {
   W.resize(); W.startLoop();
   addEventListener('resize', () => W.resize());
   await showTitle();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // dans l'application Android (Capacitor), les fichiers sont déjà embarqués : pas de cache hors ligne.
+  if (!window.Capacitor?.isNativePlatform?.() && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(true); });
 addEventListener('pagehide', () => persist(true));
