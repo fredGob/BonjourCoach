@@ -200,6 +200,55 @@ Réponds uniquement en JSON : {"reaction": ["1er message", "2e message facultati
   }, { prioritaire: true, max: 220 });
 }
 
+// ------------------------------------------------------------------ saisie libre (demande de Fred, 14/12)
+// Le coach écrit ce qu'il veut. 1) messageJoueur : le joueur ouvre la conversation (sans réponses proposées) ;
+// 2) repondreJoueur : UN SEUL appel écrit la réponse du joueur ET classe l'échange dans un effet fermé (EFFETS),
+//    que le jeu applique lui-même. L'effet porte sur toute la discussion (plusieurs allers-retours possibles).
+export async function messageJoueur(ctx) {
+  const prompt = `${CADRE}
+
+${contexteJoueur(ctx)}
+Le joueur ${ctx.fil?.length ? 'reprend la conversation' : 'écrit au coach'} ; son message correspond à ce cas : ${ctx.cas}. Il tient compte de vos échanges passés s'il y en a.
+Réponds uniquement en JSON : {"replique": "message du joueur (1 phrase courte, 20 mots max)"}`;
+  return demander(prompt, v => { const replique = propre(v?.replique, 220); return replique ? { replique } : null; }, { prioritaire: ctx.prioritaire, max: 160 });
+}
+const ligneEchange = (l, prenom) => `${l.de === 'moi' ? 'Le coach' : prenom} : « ${l.t} »`;
+// echanges : [{ de: 'moi'|'eux', t }] de la discussion en cours, le dernier est le message du coach
+export async function repondreJoueur(ctx, echanges, effets) {
+  effets = effets.filter(e => EFFETS[e]);
+  const prenom = ctx.joueur?.prenom || 'Le joueur';
+  const prompt = `${CADRE}
+
+${contexteJoueur(ctx)}
+La discussion en cours (du plus ancien au plus récent) :
+${echanges.map(l => '- ' + ligneEchange(l, prenom)).join('\n')}
+
+1) Écris la réponse du joueur au dernier message du coach, à chaud, avec sa personnalité, son état du moment et votre passé commun. Il peut être touché, vexé, rassuré, blagueur, sec… Ne répète pas la phrase du coach. Si le coach écrit quelque chose d'incompréhensible ou hors sujet, le joueur le fait remarquer avec humour.
+2) Classe ce que le coach a dit dans TOUTE cette discussion dans une seule catégorie (le jeu en tire l'effet) : ${effets.map(e => `"${e}" (${SENS[e]})`).join(', ')}. "promettre" seulement si le coach lui annonce clairement qu'il sera titulaire dimanche.
+Réponds uniquement en JSON : {"reponse": ["1er message", "2e message facultatif"], "effet": "catégorie"} (1 ou 2 messages, chacun une phrase courte de 15 mots max).`;
+  return demander(prompt, v => {
+    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
+    if (!l.length) return null;
+    return { reponse: l, effet: effets.includes(v?.effet) ? v.effet : 'neutre' };
+  }, { prioritaire: true, max: 240 });
+}
+// Momo, le président : discussion libre, sans effet sur le jeu
+export async function repondreStaff(perso, situation, echanges) {
+  const prompt = `${CADRE}
+
+Personnage : ${perso}
+Situation : ${situation}
+La conversation par SMS avec le coach (du plus ancien au plus récent) :
+${echanges.map(l => '- ' + (l.de === 'moi' ? 'Le coach' : 'Toi') + ` : « ${l.t} »`).join('\n')}
+
+Réponds au dernier message du coach, avec ta personnalité, en restant dans les faits de la situation. Ne répète pas sa phrase.
+Réponds uniquement en JSON : {"reponse": ["1er message", "2e message facultatif"]} (1 ou 2 messages, chacun une phrase courte de 15 mots max).`;
+  return demander(prompt, v => {
+    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
+    return l.length ? l : null;
+  }, { prioritaire: true, max: 200 });
+}
+
 // ------------------------------------------------------------------ réplique d'un membre du staff (sans choix)
 // role : 'president' | 'adjoint' | 'intendante' ; renvoie une liste de 1 à 3 phrases ou null
 export async function repliqueStaff(role, perso, situation, consigne) {

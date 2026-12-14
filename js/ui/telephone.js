@@ -109,8 +109,14 @@ function reponses(G, f) {
       { t: 'Merci pour l\'engagement cette semaine les gars 👏', effet: () => { for (const x of club.joueurs) if (x.moral <= 1) x.moral++; etat(G).groupe = G.semaine; return 'groupe'; } },
     ];
   }
-  if (f.id === 'momo') return [{ t: 'Ça marche Momo, à tout à l\'heure 👍', effet: () => 'Top coach 👌' }];
-  if (f.id === 'president') return [{ t: 'Bien reçu président, on travaille.', effet: () => 'Je l\'espère.' }];
+  // sans IA : une seule réponse toute faite par jour (avant, le bouton revenait sans fin : bug vu par Fred le 14/12)
+  if (f.type === 'staff') {
+    if (f.staffRep === tampon(G) || f.msgs[f.msgs.length - 1]?.de === 'moi') return [];
+    const fait = t => () => { f.staffRep = tampon(G); return t; };
+    if (f.id === 'momo') return [{ t: 'Ça marche Momo, à tout à l\'heure 👍', effet: fait('Top coach 👌') }];
+    if (f.id === 'president') return [{ t: 'Bien reçu président, on travaille.', effet: fait('Je l\'espère.') }];
+    return [];
+  }
   if (!j) return [];
   const parle = () => S.parler(G, j);
   const base = [];
@@ -173,7 +179,7 @@ function liste() {
       return `<button class="tfil" data-f="${esc(f.id)}">${avatar(f, club)}<span class="tn"><b>${esc(f.nom)}</b><small>${m ? (m.attente && iaActive() ? '💬 Nouveau message' : (m.de === 'moi' ? 'Toi : ' : f.type === 'groupe' ? esc(m.de) + ' : ' : '') + m.t.replace(/<[^>]+>/g, '')) : '<i>Pas encore de message</i>'}</small></span>${f.nonLu ? `<span class="tnl">${f.nonLu}</span>` : ''}</button>`; }).join('')}</div>
     <button class="btn small tnew" id="tNew">✎ Écrire à un joueur</button></div>`, { keep: vue === 'liste' });
   vue = 'liste';
-  p.querySelectorAll('[data-f]').forEach(el => tap(el, () => { sfx.menu(); conversation(el.dataset.f); }));
+  p.querySelectorAll('[data-f]').forEach(el => tap(el, () => { sfx.menu(); staffTente = new WeakSet(); conversation(el.dataset.f); }));
   tap(p.querySelector('#tNew'), () => { sfx.menu(); contacts(); });
 }
 
@@ -193,6 +199,14 @@ function lancerIA(G, f, j, prioritaire = true) {
   if (!prioritaire && f.iaErreur?.jour === tampon(G)) return false;
   if (cas === 'initiative' && j.parle === G.semaine) return false;
   enCours.add(f.id);
+  if (branchee) { // saisie libre (Fred, 14/12) : un message du joueur, pas de réponses proposées
+    if (cas === 'initiative') { enCours.delete(f.id); return false; }
+    Parole.message(G, j, 'sms', cas, C.rng, { prioritaire }).then(r => {
+      if (r) { m.t = esc(r.replique); m.ia = true; delete m.attente; f.ia = null; f.iaErreur = null; }
+      else if (prioritaire) f.iaErreur = { jour: tampon(G), msg: IA.derniereErreur || 'pas de réponse' };
+    }).finally(() => { enCours.delete(f.id); persistFn(); if (vue === f.id) conversation(f.id); });
+    return true;
+  }
   Parole.echange(G, j, 'sms', cas, C.rng, { prioritaire }).then(r => {
     if (r) {
       if (cas !== 'initiative') { m.t = esc(r.replique); m.ia = true; delete m.attente; }
@@ -220,12 +234,63 @@ function lancerReaction(G, f, j) {
   }).finally(() => { reacEnCours = null; persistFn(true); majBadge(); if (vue === f.id) conversation(f.id); });
 }
 
+// ------------------------------------------------------------------ saisie libre (demande de Fred, 14/12)
+// Avec une IA branchée, le coach écrit ce qu'il veut. Joueur : jusqu'à TOURS_MAX messages du coach = UNE discussion
+// (comptée dans les 3 de la semaine) ; à chaque réponse, l'IA classe toute la discussion dans un effet fermé
+// (encourager, promettre, recadrer, neutre) que le jeu applique. Momo et le président : sans effet, STAFF_MAX messages par jour.
+export const TOURS_MAX = 3, STAFF_MAX = 3;
+const discuOuverte = (G, f) => f.discu && f.discu.jour === tampon(G) ? f.discu : null;
+function envoyerLibre(G, f, j, texte) {
+  texte = texte.replace(/\s+/g, ' ').trim().slice(0, 240);
+  if (!texte) return;
+  sfx.menu();
+  if (j) {
+    let d = discuOuverte(G, f);
+    if (!d) {
+      const dernier = f.msgs[f.msgs.length - 1], echanges = [];
+      if (dernier && dernier.de === 'eux' && dernier.s === G.semaine && !dernier.attente) echanges.push({ de: 'eux', t: dernier.t });
+      d = f.discu = { jour: tampon(G), tours: 0, avant: Parole.etatAvant(j), echanges };
+      S.compterDiscussion(G);
+    }
+    d.tours++; d.echanges.push({ de: 'moi', t: esc(texte) }); j.parle = G.semaine; f.rep = null;
+  } else {
+    if (f.staffDiscu?.jour !== tampon(G)) f.staffDiscu = { jour: tampon(G), tours: 0 };
+    f.staffDiscu.tours++;
+  }
+  poster(G, f, 'moi', esc(texte));
+  f.attenteRep = true; f.reacErreur = null;
+  persistFn(true); document.dispatchEvent(new Event('majhud'));
+  conversation(f.id);
+}
+let repEnCours = null;
+function lancerReponseLibre(G, f, j) {
+  if (!f.attenteRep || f.reacErreur || repEnCours === f.id) return;
+  repEnCours = f.id; const t0 = Date.now(), d = j ? discuOuverte(G, f) : null;
+  if (j && !d) { f.attenteRep = false; repEnCours = null; return; } // discussion d'un autre jour : abandonnée
+  const appel = j ? Parole.repondre(G, j, 'sms', d.echanges, C.rng)
+    : IA.repondreStaff(f.id === 'momo' ? PERSO_MOMO : PERSO_PRESIDENT[G.clubId], Parole.situation(G, C.rng),
+      f.msgs.slice(-8).map(m => ({ de: m.de === 'moi' ? 'moi' : 'eux', t: Parole.brut(m.t) })));
+  appel.then(async r => {
+    await new Promise(ok => setTimeout(ok, Math.max(0, 1200 - (Date.now() - t0)))); // le temps de taper
+    const lignes = j ? r?.reponse : r;
+    if (!lignes) { f.reacErreur = IA.derniereErreur || 'pas de réponse'; return; }
+    for (const x of lignes) { poster(G, f, 'eux', esc(x), { lu: vue === f.id }).ia = true; if (d) d.echanges.push({ de: 'eux', t: esc(x) }); }
+    f.attenteRep = false; sfx.menu();
+    if (j) {
+      const bilan = Parole.effetDiscussion(G, j, d.avant, r.effet);
+      Parole.souvenirDiscussion(G, j, d.echanges, d.souv); d.souv = true;
+      if (bilan) setTimeout(() => toast(bilan, 2500), 300);
+    }
+  }).finally(() => { repEnCours = null; persistFn(true); majBadge(); document.dispatchEvent(new Event('majhud')); if (vue === f.id) conversation(f.id); });
+}
+
 // l'IA réécrit les messages du staff (Momo, président) à l'ouverture de la conversation ; sinon le texte écrit reste
+let staffTente = new WeakSet(); // un essai par ouverture de la conversation (sinon, en cas d'échec, on relancerait sans fin)
 function lancerIAStaff(G, f) {
   const m = [...f.msgs].reverse().find(x => x.staff);
-  if (!m || m.staffFait || enCours.has(f.id) || !iaActive()) return false;
-  enCours.add(f.id); m.staffFait = true; m.staffAttente = true;
-  repliqueStaff(f.id, m.staff.perso, Parole.situation(G, C.rng), m.staff.consigne).then(l => { if (l) { m.t = esc(l.join(' ')); m.ia = true; } })
+  if (!m || m.staffFait || staffTente.has(m) || enCours.has(f.id) || !iaActive()) return false;
+  staffTente.add(m); enCours.add(f.id); m.staffAttente = true;
+  repliqueStaff(f.id, m.staff.perso, Parole.situation(G, C.rng), m.staff.consigne).then(l => { if (l) { m.t = esc(l.join(' ')); m.ia = true; m.staffFait = true; } })
     .finally(() => { delete m.staffAttente; enCours.delete(f.id); persistFn(); if (vue === f.id) conversation(f.id); });
   return true;
 }
@@ -236,7 +301,7 @@ function conversation(id) {
   if (f.nonLu) { f.nonLu = 0; persistFn(); majBadge(); }
   const j = f.jid ? club.joueurs.find(x => x.id === f.jid) : null;
   if (j && f.reac && !f.reacErreur) lancerReaction(G, f, j);
-  if (j && f.ia && !f.ia.ia && branchee) f.ia = null; // IA branchée : pas de réponses toutes faites
+  if (j && f.ia && branchee) f.ia = null; // IA branchée : pas de réponses proposées, le coach écrit lui-même
   const enAttente = f.msgs[f.msgs.length - 1]?.attente, optionsDuJour = f.ia && f.ia.jour === tampon(G);
   const erreurIA = j && branchee && f.iaErreur?.jour === tampon(G) ? f.iaErreur.msg : null;
   let ecrit = !f.reac && !erreurIA && j && (enAttente || (!optionsDuJour && S.peutDiscuter(G) && j.parle !== G.semaine)) && (enCours.has(f.id) || lancerIA(G, f, j));
@@ -244,31 +309,51 @@ function conversation(id) {
   if (j && !ecrit && enAttente && !branchee) delete f.msgs[f.msgs.length - 1].attente;
   if (j && !ecrit && !branchee && !(f.ia && f.ia.jour === tampon(G)) && j.parle !== G.semaine && !f.rep && S.peutDiscuter(G)) f.ia = { jour: tampon(G), options: sceneJoueur(G, j, 'sms', C.rng, 'initiative').options };
   let reps = reponses(G, f);
-  if (j && branchee) reps = [];
+  if ((j || f.type === 'staff') && branchee) reps = [];
+  // saisie libre (IA branchée) : réponse en attente, ou zone de texte si le coach peut écrire
+  if (branchee && (j || f.type === 'staff') && f.attenteRep && !f.reacErreur) lancerReponseLibre(G, f, j);
+  const d = j ? discuOuverte(G, f) : null;
+  let libre = null; // { place: texte du champ } ou { fin: raison }
+  if (branchee && (j || f.type === 'staff') && !f.attenteRep && !f.reacErreur) {
+    if (f.type === 'staff') libre = (f.staffDiscu?.jour === tampon(G) ? f.staffDiscu.tours : 0) < STAFF_MAX ? { place: `Écrire à ${f.id === 'momo' ? 'Momo' : 'ton président'}…` } : { fin: 'Assez parlé pour aujourd\'hui, on se reparle demain.' };
+    else if (d) libre = d.tours < TOURS_MAX ? { place: `Répondre à ${j.prenom}…` } : { fin: `Discussion terminée pour cette semaine.` };
+    else if (j.parle !== G.semaine && S.peutDiscuter(G)) libre = { place: `Écrire à ${j.prenom}…` };
+    else libre = { fin: j.parle === G.semaine ? 'Vous vous êtes déjà parlé cette semaine.' : `Tes ${S.NB_DISCUSSIONS} discussions de la semaine sont faites. On en reparle la semaine prochaine.` };
+  }
   if (j && f.ia && f.ia.jour === tampon(G)) reps = f.ia.options.map(o => ({ t: esc(o.t), ia: !!f.ia.ia, effet: () => {
     const bilan = Parole.appliquer(G, j, o.effet); if (bilan) setTimeout(() => toast(bilan, 2500), 300);
     if (f.ia.ia) { f.reac = { t: o.t, effet: o.effet, replique: f.ia.replique || '' }; f.reacErreur = null; f.ia = null; return 'reaction'; }
     Parole.souvenir(G, j, o.t); f.ia = null; return esc(o.reaction);
   } }));
-  if (ecrit || f.reac || erreurIA) reps = [];
+  if (ecrit || f.reac || erreurIA || (branchee && (j || f.type === 'staff') && (f.attenteRep || f.reacErreur))) { reps = []; libre = null; }
+  if (libre?.place) reps = [];
   // déjà parlé cette semaine, ou quota de discussions atteint : une simple réponse, sans effet
   else if (j && reps.length && (j.parle === G.semaine || !S.peutDiscuter(G)))
     reps = [{ t: 'On en reparle la semaine prochaine 👍', quota: true, note: j.parle === G.semaine ? 'Vous vous êtes déjà parlé cette semaine.' : `Tes ${S.NB_DISCUSSIONS} discussions de la semaine sont faites.`, effet: () => { f.ia = null; return 'Ça marche coach 👍'; } }];
-  const tape = j && (f.reac && !f.reacErreur || (ecrit && enAttente));
+  const tape = (j && (f.reac && !f.reacErreur || (ecrit && enAttente))) || (branchee && f.attenteRep && !f.reacErreur);
   const bulles = f.msgs.map((m, i) => {
     const prev = f.msgs[i - 1], jour = !prev || prev.s !== m.s || prev.j !== m.j ? `<div class="tday">${JOURS[m.j]} · sem. ${m.s + 1}</div>` : '';
     return `${jour}<div class="bul ${m.de === 'moi' ? 'moi' : 'eux'}">${f.type === 'groupe' && m.de !== 'moi' ? `<small>${esc(m.de)}</small>` : ''}${(m.attente && (ecrit || branchee)) || m.staffAttente ? '<span class="ecrit">…</span>' : m.t}${m.ia ? '<i class="bia" title="Écrit par l\'IA">✦</i>' : ''}</div>`;
   }).join('') + (tape && !enAttente ? '<div class="bul eux"><span class="ecrit">…</span></div>' : '') || '<p class="muted" style="text-align:center">Aucun message. Écris le premier !</p>';
   const erreur = f.reacErreur || erreurIA;
+  const ancien = document.getElementById('tTxt'), brouillon = vue === id && ancien ? ancien.value : '', avaitFocus = ancien && document.activeElement === ancien;
+  const qui = j ? j.prenom : f.id === 'momo' ? 'Momo' : 'Le président';
+  const saisie = libre?.place ? `<form class="tsaisie" id="tForm" autocomplete="off"><input id="tTxt" type="text" maxlength="240" enterkeyhint="send" placeholder="${esc(libre.place)}"><button class="btn small" id="tEnv" type="submit">Envoyer</button></form>${j && !d ? `<p class="muted tnote">Une discussion compte dans tes ${S.NB_DISCUSSIONS} de la semaine (jusqu'à ${TOURS_MAX} messages).</p>` : ''}`
+    : libre?.fin ? `<p class="muted">${libre.fin}</p>` : '';
   const p = openPanel(`<div class="tel"><div class="thead"><button class="tback" id="tBack">‹</button>${avatar(f, club)}<b>${esc(f.nom)}</b>${j ? '<button class="btn small tfiche" id="tFiche">Fiche</button>' : ''}</div>
     <div class="tmsgs" id="tMsgs">${bulles}</div>
-    <div class="treps">${erreur ? `<p class="muted">L'IA n'a pas répondu : ${esc(erreur)}</p><button class="trep" id="tRetry">↻ Réessayer</button>` : reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : `<p class="muted">${tape ? `${esc(j.prenom)} écrit…` : ecrit ? 'Tu réfléchis à ce que tu vas lui écrire…' : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
+    <div class="treps">${saisie}${erreur ? `<p class="muted">L'IA n'a pas répondu : ${esc(erreur)}</p><button class="trep" id="tRetry">↻ Réessayer</button>` : reps.length ? reps.map((r, i) => `<button class="trep" data-r="${i}">${r.t}${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') : saisie ? '' : `<p class="muted">${tape ? `${esc(qui)} écrit…` : ecrit ? 'Tu réfléchis à ce que tu vas lui écrire…' : f.type === 'groupe' ? 'Tu as déjà écrit au groupe cette semaine.' : '…'}</p>`}</div></div>`, { keep: vue === id });
   vue = id;
   const box = p.querySelector('#tMsgs'); box.scrollTop = box.scrollHeight;
   const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(j.id));
   tap(p.querySelector('#tBack'), () => { sfx.menu(); liste(); });
   const rt = p.querySelector('#tRetry');
   if (rt) tap(rt, () => { sfx.menu(); relancer(); f.reacErreur = null; f.iaErreur = null; conversation(id); });
+  const form = p.querySelector('#tForm');
+  if (form) {
+    const inp = p.querySelector('#tTxt'); inp.value = brouillon; if (avaitFocus) inp.focus();
+    form.addEventListener('submit', e => { e.preventDefault(); envoyerLibre(G, f, j, inp.value); });
+  }
   p.querySelectorAll('[data-r]').forEach(el => tap(el, () => {
     const r = reps[+el.dataset.r]; sfx.menu();
     poster(G, f, 'moi', esc(r.t));

@@ -2,7 +2,7 @@
 import { SCENARIOS, JOURS } from '../data.js';
 import { STYLES, CYCLE, MORAL } from '../engine/tactique.js';
 import * as S from '../engine/semaine.js';
-import { echangeJoueur, reactionJoueur, personnalite } from './ia.js';
+import { echangeJoueur, reactionJoueur, messageJoueur, repondreJoueur, personnalite } from './ia.js';
 import { civilite } from '../engine/coach.js';
 
 export function statutJoueur(G, j) {
@@ -67,7 +67,7 @@ export function effetsPour(cas) {
   return ['encourager', 'recadrer', 'neutre'];
 }
 // fil de la relation : derniers SMS échangés + discussions au vestiaire (souvenirs), pour que le joueur s'en souvienne
-const brut = t => String(t || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+export const brut = t => String(t || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 export function filRelation(G, j) {
   const f = G.tel?.fils?.[j.id], jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const sms = (f?.msgs || []).filter(m => !m.attente).slice(-10).map(m => `SMS ${jours[m.j]} sem. ${m.s + 1} — ${m.de === 'moi' ? 'le coach' : j.prenom} : ${brut(m.t)}`);
@@ -101,6 +101,32 @@ export function echange(G, j, canal, cas, rng, { prioritaire = false } = {}) {
 // vraie réaction du joueur à la réponse choisie (2e appel)
 export function reaction(G, j, canal, replique, option, rng) {
   return reactionJoueur({ ...ctxEchange(G, j, canal, rng), replique: brut(replique) }, option.t, option.effet);
+}
+// ------------------------------------------------------------------ saisie libre (demande de Fred, 14/12)
+// le joueur ouvre la conversation (message seul, le coach répond avec ses mots)
+export function message(G, j, canal, cas, rng, { prioritaire = false } = {}) {
+  return messageJoueur({ ...ctxEchange(G, j, canal, rng), cas: DESCRIPTION_CAS[cas] || DESCRIPTION_CAS.libre, prioritaire });
+}
+// réponse du joueur au texte libre du coach + effet de toute la discussion, classé par l'IA dans la liste fermée
+export const EFFETS_LIBRES = ['encourager', 'promettre', 'recadrer', 'neutre'];
+export function repondre(G, j, canal, echanges, rng) {
+  return repondreJoueur(ctxEchange(G, j, canal, rng), echanges.map(l => ({ de: l.de, t: brut(l.t) })), EFFETS_LIBRES);
+}
+// une discussion = plusieurs allers-retours, un seul effet : on repart de l'état d'avant la discussion à chaque réponse
+export const etatAvant = j => ({ moral: j.moral, promesse: j.promesse, parle: j.parle });
+export function effetDiscussion(G, j, avant, effet) {
+  const vu = j.moral;
+  j.moral = avant.moral; j.promesse = avant.promesse; j.parle = avant.parle;
+  appliquer(G, j, effet); j.parle = G.semaine;
+  if (j.moral > vu) return `Moral de ${j.prenom} : <b>${MORAL[j.moral].toLowerCase()}</b> ↑`;
+  if (j.moral < vu) return `Moral de ${j.prenom} : <b>${MORAL[j.moral].toLowerCase()}</b> ↓`;
+  return '';
+}
+// souvenir d'une discussion en plusieurs allers-retours : un seul souvenir, remplacé à chaque réponse
+export function souvenirDiscussion(G, j, echanges, remplacer) {
+  if (remplacer && j.souv?.length) j.souv.pop();
+  const t = `semaine ${G.semaine + 1}, discussion : ` + echanges.map(l => `${l.de === 'moi' ? 'le coach' : j.prenom} « ${brut(l.t)} »`).join(', ');
+  j.souv = (j.souv || []).concat(t.length > 500 ? t.slice(0, 497) + '…' : t).slice(-5);
 }
 // applique l'effet ; renvoie une petite phrase de bilan (ou '')
 // souvenir : ce que le coach a dit, pour que le joueur s'en souvienne aux prochaines discussions

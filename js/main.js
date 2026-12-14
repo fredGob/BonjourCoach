@@ -3,13 +3,14 @@ import { C, $, tap, toast, esc, wait } from './ctx.js';
 import { makeRng } from './engine/rng.js';
 import { listSlots, deleteSlot, saveSlot, askPersistence } from './save.js';
 import { unlockAudio, sfx } from './audio.js';
-import { say, narrate, choice, confirmBox, openPanel, closePanel, closeAll, bind, dlgHooks, enAttente } from './ui/dialogue.js';
+import { say, narrate, choice, confirmBox, saisie, openPanel, closePanel, closeAll, bind, dlgHooks, enAttente } from './ui/dialogue.js';
 import * as IA from './ia/ia.js';
 import * as Parole from './ia/parole.js';
 import * as Banque from './ia/banque.js';
 import * as W from './ui/world.js';
 import * as M from './ui/menus.js';
 import * as Tel from './ui/telephone.js';
+import { TOURS_MAX } from './ui/telephone.js';
 import { jourDeMatch, matchRapide, matchAmical } from './ui/match-ui.js';
 import { initRetour } from './ui/retour.js';
 import { ecranReglagesIA } from './ui/reglages-ia.js';
@@ -21,7 +22,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.26';
+export const VERSION = '0.27';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -242,6 +243,7 @@ async function parlerJoueur(jid) {
   // l'IA écrit ce que dit le joueur et 3 réponses possibles ; après ton choix, un 2e appel écrit sa vraie réaction.
   // Si une IA est branchée, aucune réplique toute faite : en cas d'échec, on le dit (et on pourra réessayer).
   const branchee = await IA.iaBranchee();
+  if (branchee) return discussionLibre(G, j, nom, fiche, r);
   const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r, { prioritaire: true }));
   if (!iaRep && branchee) return say([`${esc(j.prenom)} hésite, puis repart se changer.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}. Reviens lui parler pour réessayer.</small>`]);
   const ia = iaRep || Banque.sceneJoueur(G, j, 'vestiaire', r), marque = iaRep ? ' ✦' : '';
@@ -256,6 +258,32 @@ async function parlerJoueur(jid) {
     await say(reac ? reac.map(esc) : [`${esc(j.prenom)} hoche la tête sans rien dire.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}.</small>`], reac ? nom + marque : nom);
   } else { Parole.souvenir(G, j, o.t); await say([esc(o.reaction)], nom); }
   if (bilan) await say(bilan);
+  persist();
+}
+
+// saisie libre (demande de Fred, 14/12) : le joueur parle, le coach répond avec ses mots (jusqu'à 3 fois) ;
+// l'IA répond et classe toute la discussion dans un effet fermé, appliqué par le jeu
+async function discussionLibre(G, j, nom, fiche, r) {
+  const msg = await enAttente(nom, Parole.message(G, j, 'vestiaire', Parole.casJoueur(G, j), r, { prioritaire: true }));
+  if (!msg) return say([`${esc(j.prenom)} hésite, puis repart se changer.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}. Reviens lui parler pour réessayer.</small>`]);
+  await say([fiche + esc(msg.replique)], nom + ' ✦');
+  const echanges = [{ de: 'eux', t: msg.replique }], avant = Parole.etatAvant(j);
+  let souv = false;
+  for (let tour = 0; tour < TOURS_MAX; tour++) {
+    const t = await saisie(`Répondre à ${esc(j.prenom)}`, { place: tour ? 'Continuer la discussion…' : 'Écris ce que tu lui dis…', arreter: tour ? 'Terminer la discussion' : '' });
+    if (!t) break;
+    if (!tour) { S.compterDiscussion(G); j.parle = G.semaine; M.majHud(); }
+    echanges.push({ de: 'moi', t });
+    await say([`« ${esc(t)} »`], 'Toi');
+    const rep = await enAttente(nom, Promise.all([Parole.repondre(G, j, 'vestiaire', echanges, r), wait(1000)]).then(([x]) => x));
+    if (!rep) { await say([`${esc(j.prenom)} hoche la tête sans rien dire.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}.</small>`]); break; }
+    for (const x of rep.reponse) echanges.push({ de: 'eux', t: x });
+    Parole.effetDiscussion(G, j, avant, rep.effet);
+    Parole.souvenirDiscussion(G, j, echanges, souv); souv = true;
+    await say(rep.reponse.map(esc), nom + ' ✦');
+    persist();
+  }
+  if (j.moral !== avant.moral) await say(`Moral de ${esc(j.prenom)} : <b>${MORAL[j.moral].toLowerCase()}</b> ${j.moral > avant.moral ? '↑' : '↓'}`);
   persist();
 }
 

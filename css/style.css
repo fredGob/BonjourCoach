@@ -217,6 +217,11 @@ button{font-family:inherit;color:inherit;border:none;background:none;cursor:poin
 .trep{background:#24382e;border:1px solid #3f6a52;border-radius:18px;padding:8px 14px;font-size:14px;text-align:left}
 .trep small{display:block;color:var(--ink2);font-size:11px;margin-top:2px}
 .trep:active{background:#2f6a4a}
+.tsaisie{display:flex;gap:6px;align-items:center}
+.tsaisie input{flex:1;min-width:0;background:#24382e;border:1px solid #3f6a52;border-radius:18px;padding:9px 14px;font-size:16px;color:inherit;font-family:inherit}
+.tsaisie input:focus{outline:none;border-color:#5a9a76}
+.tsaisie .btn{flex:none}
+.tnote{font-size:11px;margin:2px 4px 0}
 
 .ecrit{display:inline-block;animation:blink 1s infinite;font-size:24px;letter-spacing:.2em}
 .tresume{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 2px 6px;line-height:1.3}

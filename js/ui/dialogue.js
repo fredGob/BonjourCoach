@@ -56,4 +56,14 @@ export function choice(question, options, { intro = '' } = {}) {
     bind(p, '[data-i]', el => { sfx.menu(); closePanel(true); res(+el.dataset.i); });
   });
 }
+// saisie libre (demande de Fred, 14/12) : le coach écrit ce qu'il veut ; renvoie le texte, ou null s'il arrête là
+export function saisie(question, { place = 'Écris ta réponse…', arreter = '' } = {}) {
+  return new Promise(res => {
+    const p = openPanel(`<h3>${question}</h3><form class="tsaisie" autocomplete="off"><input type="text" maxlength="240" enterkeyhint="send" placeholder="${place}"><button class="btn small" type="submit">Envoyer</button></form>${arreter ? `<button class="btn small" data-stop style="margin-top:8px">${arreter}</button>` : ''}`, { close: false, top: true });
+    const inp = p.querySelector('input'), form = p.querySelector('form');
+    setTimeout(() => inp.focus(), 50);
+    form.addEventListener('submit', e => { e.preventDefault(); const t = inp.value.replace(/\s+/g, ' ').trim(); if (!t) return; sfx.menu(); closePanel(true); res(t.slice(0, 240)); });
+    bind(p, '[data-stop]', () => { sfx.menu(); closePanel(true); res(null); });
+  });
+}
 export function confirmBox(q, yes = 'Oui', no = 'Non') { return choice(q, [yes, no]).then(i => i === 0); }
