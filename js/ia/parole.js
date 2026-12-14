@@ -20,11 +20,10 @@ export function infosJoueur(G, j) {
     moral: MORAL[j.moral].toLowerCase(),
     temps_de_jeu: G.semaine === 0 ? 'aucun match officiel encore' : `${j.matchs} match(s) joué(s) sur ${G.semaine}, ${j.buts} but(s)${notes.length ? `, dernières notes ${notes.join(', ')}/10` : ''}`,
     statut: statutJoueur(G, j), caractere: p.caractere, metier: p.metier, age: p.age,
-    souvenirs_avec_le_coach: (j.souv || []).length ? j.souv : 'aucune discussion marquante pour l\'instant',
     saison: G.semaine === 0 ? 'pas encore commencée' : `${j.matchs} match(s) sur ${G.semaine}, ${j.buts} but(s), ${j.sansJouer ? `sans jouer depuis ${j.sansJouer} match(s)` : 'a joué le dernier match'}${j.notes.length ? `, notes ${j.notes.slice(-5).join(', ')}/10` : ''}`,
     promesse: j.promesse === G.semaine ? 'le coach lui a promis d\'être titulaire dimanche' : j.promesse != null && j.promesse >= 0 ? `le coach lui avait promis une place la semaine ${j.promesse + 1}` : 'aucune',
     non_convoque: j.nonConvoque === G.semaine - 1 ? 'pas convoqué dimanche dernier' : j.nonConvoque >= 0 ? `déjà écarté du groupe la semaine ${j.nonConvoque + 1}` : 'jamais écarté',
-    dernier_match: !j.dernier ? 'pas encore joué' : !j.dernier.joue ? (j.dernier.convoque ? 'resté sur le banc' : 'pas convoqué')
+    dernier_match: !j.dernier ? (j.matchs ? 'a joué avec l\'ancien coach (pas de détail)' : 'pas encore joué') : !j.dernier.joue ? (j.dernier.convoque ? 'resté sur le banc' : 'pas convoqué')
       : `${j.dernier.titulaire ? 'titulaire' : 'entré en jeu'}${j.dernier.buts ? `, ${j.dernier.buts} but(s)` : ''}${j.dernier.note != null ? `, note ${j.dernier.note}/10` : ''}`,
   };
 }
@@ -68,10 +67,14 @@ export function effetsPour(cas) {
 }
 // fil de la relation : derniers SMS échangés + discussions au vestiaire (souvenirs), pour que le joueur s'en souvienne
 export const brut = t => String(t || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-export function filRelation(G, j) {
+// sansDiscussion : la discussion en cours est donnée à part (sinon le modèle la lit 3 fois et se répète, vu par Fred le 14/12)
+const DISCU = G => `semaine ${G.semaine + 1}, discussion`;
+export function filRelation(G, j, { sansDiscussion = false } = {}) {
   const f = G.tel?.fils?.[j.id], jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-  const sms = (f?.msgs || []).filter(m => !m.attente).slice(-10).map(m => `SMS ${jours[m.j]} sem. ${m.s + 1} — ${m.de === 'moi' ? 'le coach' : j.prenom} : ${brut(m.t)}`);
-  return [...(j.souv || []).map(x => 'Au vestiaire, ' + x), ...sms];
+  const sms = (f?.msgs || []).filter(m => !m.attente && !(sansDiscussion && m.s === G.semaine && m.j === G.jour)).slice(-10)
+    .map(m => `SMS ${jours[m.j]} sem. ${m.s + 1} — ${m.de === 'moi' ? 'le coach' : j.prenom} : ${brut(m.t)}`);
+  const souv = (j.souv || []).filter(x => !(sansDiscussion && x.startsWith(DISCU(G))));
+  return [...souv.map(x => 'Souvenir, ' + x), ...sms];
 }
 // l'effectif et la dernière feuille de match : pour que le joueur cite ses coéquipiers par leur vrai prénom
 const POSTE = { GB: 'gardien', DEF: 'défenseur', MIL: 'milieu', ATT: 'attaquant' };
@@ -79,8 +82,9 @@ export function equipe(G, j) {
   const club = S.monClub(G), h = G.histo[G.histo.length - 1], autres = club.joueurs.filter(x => x.id !== j.id);
   const nom = x => `${x.prenom} ${x.nom}`;
   let txt = `Coéquipiers : ${autres.map(x => `${nom(x)} (${POSTE[x.poste]}${G.moi.onze.some(o => o.id === x.id) ? ', dans le onze prévu' : ''})`).join(', ')}.`;
-  if (h) {
-    const js = club.joueurs.filter(x => x.dernier?.semaine === h.semaine), d = x => x.dernier;
+  const js = h ? club.joueurs.filter(x => x.dernier?.semaine === h.semaine) : [];
+  if (h && js.length) { // pas de feuille vide (matchs de l'ancien coach) : le modèle en tirait des bêtises
+    const d = x => x.dernier;
     const tit = js.filter(x => d(x).joue && d(x).titulaire), entres = js.filter(x => d(x).joue && !d(x).titulaire);
     const banc = js.filter(x => !d(x).joue && d(x).convoque), out = js.filter(x => !d(x).joue && !d(x).convoque);
     const note = x => d(x).note != null ? ` ${d(x).note}` : '';
@@ -90,8 +94,8 @@ export function equipe(G, j) {
   }
   return txt;
 }
-function ctxEchange(G, j, canal, rng) {
-  return { canal, joueur: infosJoueur(G, j), situation: situation(G, rng), equipe: equipe(G, j), fil: filRelation(G, j) };
+function ctxEchange(G, j, canal, rng, opts) {
+  return { canal, joueur: infosJoueur(G, j), situation: situation(G, rng), equipe: equipe(G, j), fil: filRelation(G, j, opts) };
 }
 export function echange(G, j, canal, cas, rng, { prioritaire = false } = {}) {
   const initiative = cas === 'initiative';
@@ -110,7 +114,7 @@ export function message(G, j, canal, cas, rng, { prioritaire = false } = {}) {
 // réponse du joueur au texte libre du coach + effet de toute la discussion, classé par l'IA dans la liste fermée
 export const EFFETS_LIBRES = ['encourager', 'promettre', 'recadrer', 'neutre'];
 export function repondre(G, j, canal, echanges, rng) {
-  return repondreJoueur(ctxEchange(G, j, canal, rng), echanges.map(l => ({ de: l.de, t: brut(l.t) })), EFFETS_LIBRES);
+  return repondreJoueur(ctxEchange(G, j, canal, rng, { sansDiscussion: true }), echanges.map(l => ({ de: l.de, t: brut(l.t) })), EFFETS_LIBRES);
 }
 // une discussion = plusieurs allers-retours, un seul effet : on repart de l'état d'avant la discussion à chaque réponse
 export const etatAvant = j => ({ moral: j.moral, promesse: j.promesse, parle: j.parle });
@@ -123,9 +127,9 @@ export function effetDiscussion(G, j, avant, effet) {
   return '';
 }
 // souvenir d'une discussion en plusieurs allers-retours : un seul souvenir, remplacé à chaque réponse
-export function souvenirDiscussion(G, j, echanges, remplacer) {
+export function souvenirDiscussion(G, j, echanges, remplacer, canal = 'sms') {
   if (remplacer && j.souv?.length) j.souv.pop();
-  const t = `semaine ${G.semaine + 1}, discussion : ` + echanges.map(l => `${l.de === 'moi' ? 'le coach' : j.prenom} « ${brut(l.t)} »`).join(', ');
+  const t = `${DISCU(G)} ${canal === 'sms' ? 'par SMS' : 'au vestiaire'} : ` + echanges.map(l => `${l.de === 'moi' ? 'le coach' : j.prenom} « ${brut(l.t)} »`).join(', ');
   j.souv = (j.souv || []).concat(t.length > 500 ? t.slice(0, 497) + '…' : t).slice(-5);
 }
 // applique l'effet ; renvoie une petite phrase de bilan (ou '')

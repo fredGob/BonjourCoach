@@ -22,7 +22,7 @@ import { STYLES, CYCLE, MORAL } from './engine/tactique.js';
 import * as S from './engine/semaine.js';
 import { QUIZ } from './data/quiz.js';
 
-export const VERSION = '0.27';
+export const VERSION = '0.27.1';
 const ADJOINT = { nom: 'Momo', look: { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '#1a1414', casquette: '#2a2a2a', jambes: '#2a2a2a' } };
 const INTENDANTE = { nom: 'Josiane', look: { manteau: '#8a3a5a', peau: '#f0d4b8', cheveux: '#a8a8a8' } };
 
@@ -279,7 +279,7 @@ async function discussionLibre(G, j, nom, fiche, r) {
     if (!rep) { await say([`${esc(j.prenom)} hoche la tête sans rien dire.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}.</small>`]); break; }
     for (const x of rep.reponse) echanges.push({ de: 'eux', t: x });
     Parole.effetDiscussion(G, j, avant, rep.effet);
-    Parole.souvenirDiscussion(G, j, echanges, souv); souv = true;
+    Parole.souvenirDiscussion(G, j, echanges, souv, 'vestiaire'); souv = true;
     await say(rep.reponse.map(esc), nom + ' ✦');
     persist();
   }

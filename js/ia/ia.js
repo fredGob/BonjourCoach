@@ -216,21 +216,28 @@ const ligneEchange = (l, prenom) => `${l.de === 'moi' ? 'Le coach' : prenom} : �
 // echanges : [{ de: 'moi'|'eux', t }] de la discussion en cours, le dernier est le message du coach
 export async function repondreJoueur(ctx, echanges, effets) {
   effets = effets.filter(e => EFFETS[e]);
-  const prenom = ctx.joueur?.prenom || 'Le joueur';
+  const prenom = ctx.joueur?.prenom || 'le joueur';
+  // Fred (14/12) : réponses en 2 bulles systématiques, « Salut » répété, joueur qui parle du stress du coach.
+  // D'où : UNE réponse, tu ES le joueur, tu parles de toi, pas de nouveau salut, pas de redite.
   const prompt = `${CADRE}
 
 ${contexteJoueur(ctx)}
-La discussion en cours (du plus ancien au plus récent) :
-${echanges.map(l => '- ' + ligneEchange(l, prenom)).join('\n')}
 
-1) Écris la réponse du joueur au dernier message du coach, à chaud, avec sa personnalité, son état du moment et votre passé commun. Il peut être touché, vexé, rassuré, blagueur, sec… Ne répète pas la phrase du coach. Si le coach écrit quelque chose d'incompréhensible ou hors sujet, le joueur le fait remarquer avec humour.
-2) Classe ce que le coach a dit dans TOUTE cette discussion dans une seule catégorie (le jeu en tire l'effet) : ${effets.map(e => `"${e}" (${SENS[e]})`).join(', ')}. "promettre" seulement si le coach lui annonce clairement qu'il sera titulaire dimanche.
-Réponds uniquement en JSON : {"reponse": ["1er message", "2e message facultatif"], "effet": "catégorie"} (1 ou 2 messages, chacun une phrase courte de 15 mots max).`;
+Tu ES ${prenom}. Le coach t'écrit, tu lui réponds en parlant de TOI (ton état, ton ressenti, ta vie), à la première personne.
+La discussion d'aujourd'hui (du plus ancien au plus récent) :
+${echanges.map(l => '- ' + (l.de === 'moi' ? 'Le coach' : `Toi (${prenom})`) + ` : « ${l.t} »`).join('\n')}
+
+1) Écris TA réponse au dernier message du coach : une seule phrase courte (15 mots max), avec ta personnalité et ton état du moment.
+   ${echanges.some(l => l.de === 'eux') ? 'La discussion a déjà commencé : ne dis pas bonjour/salut, ne répète pas ce que tu as déjà dit, fais avancer la conversation.' : 'Tu peux saluer brièvement.'}
+   Ne prête pas de sentiments au coach (ne lui dis pas qu'il est stressé, fatigué…). Ne répète pas sa phrase.
+   Si son message est incompréhensible ou hors sujet, fais-le remarquer avec humour.
+2) Classe ce que le coach a dit dans TOUTE la discussion dans une seule catégorie (le jeu en tire l'effet) : ${effets.map(e => `"${e}" (${SENS[e]})`).join(', ')}. "promettre" seulement si le coach t'annonce clairement que tu seras titulaire dimanche.
+Réponds uniquement en JSON : {"reponse": "ta phrase", "effet": "catégorie"}`;
   return demander(prompt, v => {
-    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
+    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 1);
     if (!l.length) return null;
     return { reponse: l, effet: effets.includes(v?.effet) ? v.effet : 'neutre' };
-  }, { prioritaire: true, max: 240 });
+  }, { prioritaire: true, max: 160 });
 }
 // Momo, le président : discussion libre, sans effet sur le jeu
 export async function repondreStaff(perso, situation, echanges) {
@@ -241,10 +248,10 @@ Situation : ${situation}
 La conversation par SMS avec le coach (du plus ancien au plus récent) :
 ${echanges.map(l => '- ' + (l.de === 'moi' ? 'Le coach' : 'Toi') + ` : « ${l.t} »`).join('\n')}
 
-Réponds au dernier message du coach, avec ta personnalité, en restant dans les faits de la situation. Ne répète pas sa phrase.
-Réponds uniquement en JSON : {"reponse": ["1er message", "2e message facultatif"]} (1 ou 2 messages, chacun une phrase courte de 15 mots max).`;
+Réponds au dernier message du coach, avec ta personnalité, en restant dans les faits de la situation : une seule phrase courte (15 mots max). Ne répète pas sa phrase ni ce que tu as déjà dit, ne redis pas bonjour si vous avez déjà échangé.
+Réponds uniquement en JSON : {"reponse": "ta phrase"}`;
   return demander(prompt, v => {
-    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 2);
+    const l = (Array.isArray(v?.reponse) ? v.reponse : [v?.reponse]).map(x => propre(x, 260)).filter(Boolean).slice(0, 1);
     return l.length ? l : null;
   }, { prioritaire: true, max: 200 });
 }
