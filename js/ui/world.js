@@ -36,7 +36,11 @@ export const CARTE = [
   'TTTTTTTQTTTTTTT',
 ];
 export const DEPART = { x: 7, y: 22, dir: 'up' };
-const H = CARTE.length, Wd = CARTE[0].length;
+// carte affichée : le complexe, ou une autre salle (le vestiaire du jour de match, js/ui/vestiaire.js)
+let carte = CARTE, H = CARTE.length, Wd = CARTE[0].length, etiquettes = [];
+export const estComplexe = () => carte === CARTE;
+// change de salle ; etiq = [{ x, y, txt }] : petits textes peints sur les tuiles (noms sur les casiers)
+export function changerCarte(c = CARTE, etiq = []) { carte = c; H = c.length; Wd = c[0].length; etiquettes = etiq; tiles = null; focus = null; glisse = false; }
 const WALK = new Set(['.', 'P', 'v', 'f', 'o', 'D', '=', 'p']);
 const OBJ = new Set(['Y', 'E', 'A', 'L', 'Q', 'S', 'X']);
 const ZONES = [
@@ -57,7 +61,7 @@ let focus = null, glisse = false, lastR = 0;
 export function setFocus(n) { if (n !== focus) { focus = n; glisse = true; } }
 
 export function placer(x, y, dir) { P.x = P.fx = x; P.y = P.fy = y; P.dir = dir || P.dir; P.moving = false; path = []; faceTo = null; held = null; }
-function tileAt(x, y) { return x < 0 || y < 0 || x >= Wd || y >= H ? null : CARTE[y][x]; }
+function tileAt(x, y) { return x < 0 || y < 0 || x >= Wd || y >= H ? null : carte[y][x]; }
 function pnjAt(x, y) { return hooks.pnj().find(n => n.x === x && n.y === y); }
 function walkable(x, y) { const t = tileAt(x, y); return !!t && WALK.has(t) && !pnjAt(x, y); }
 
@@ -122,7 +126,7 @@ function buildTiles() {
   const x2 = c.getContext('2d'), s = T * DPR;
   for (let y = 0; y < H; y++) for (let x = 0; x < Wd; x++) {
     const t = document.createElement('canvas'); t.width = t.height = Math.ceil(s);
-    drawTile(t.getContext('2d'), CARTE[y][x], x, y, Math.ceil(s)); x2.drawImage(t, Math.round(x * s), Math.round(y * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
+    drawTile(t.getContext('2d'), carte[y][x], x, y, Math.ceil(s)); x2.drawImage(t, Math.round(x * s), Math.round(y * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
   }
   // contour des murs : un trait épais là où un mur touche un sol, pour bien voir par où passer
   const mur = (x, y) => { const t = tileAt(x, y); return t === 'W' || t === 'L'; };
@@ -135,6 +139,14 @@ function buildTiles() {
     if (x > 0 && !mur(x - 1, y)) x2.fillRect(X, Y, e, s);
     if (x < Wd - 1 && !mur(x + 1, y)) x2.fillRect(X + s - e, Y, e, s);
   }
+  // noms sur les casiers (vestiaire du jour de match)
+  for (const e of etiquettes) {
+    const X = e.x * s + s / 2, Y = e.y * s + s * 0.5, fs = Math.round(s * 0.2);
+    x2.font = `bold ${fs}px system-ui,sans-serif`; x2.textAlign = 'center'; x2.textBaseline = 'middle';
+    const w = Math.min(s * 0.92, x2.measureText(e.txt).width + s * 0.12);
+    x2.fillStyle = '#f0ead8'; x2.fillRect(X - w / 2, Y - fs * 0.7, w, fs * 1.4); x2.fillStyle = '#18161c'; x2.fillText(e.txt, X, Y + 1, s * 0.86);
+  }
+  if (!estComplexe()) { tiles = c; return; }
   // lignes du terrain d'entraînement
   x2.strokeStyle = 'rgba(255,255,255,.75)'; x2.lineWidth = Math.max(2, s * 0.06);
   x2.strokeRect(2 * s + s * 0.1, 2 * s + s * 0.05, 11 * s - s * 0.2, 7 * s - s * 0.1);
@@ -167,8 +179,8 @@ function render(now) {
   ctx.drawImage(tiles, 0, 0, tiles.width, tiles.height, Math.round(-CAM.x), Math.round(-CAM.y), Wd * T, H * T);
   if (tapMark && now - tapMark.t < 800) { const a = 1 - (now - tapMark.t) / 800; ctx.strokeStyle = `rgba(216,176,64,${a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(tapMark.x * T - CAM.x + T / 2, tapMark.y * T - CAM.y + T / 2, T * (0.25 + 0.2 * (1 - a)), 0, 7); ctx.stroke(); }
   // ballon qui rebondit sur le terrain
-  const bx = 7.5 + Math.sin(now / 1300) * 3, by = 5.5 + Math.sin(now / 900) * 1.5;
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx * T - CAM.x, by * T - CAM.y - Math.abs(Math.sin(now / 250)) * T * 0.15, T * 0.11, 0, 7); ctx.fill(); ctx.stroke();
+  if (estComplexe()) { const bx = 7.5 + Math.sin(now / 1300) * 3, by = 5.5 + Math.sin(now / 900) * 1.5;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx * T - CAM.x, by * T - CAM.y - Math.abs(Math.sin(now / 250)) * T * 0.15, T * 0.11, 0, 7); ctx.fill(); ctx.stroke(); }
   const gens = hooks.pnj().map(n => ({ x: n.x, y: n.y, dir: n.dirNow || n.dir, look: n.look, step: 0, bulle: n.bulle }));
   gens.push({ x: P.fx, y: P.fy, dir: P.dir, look: lookCoach(C.G?.coach), step: P.moving ? (Math.floor(P.t * 2) % 2 ? 1 : 2) : 0, moi: true });
   gens.sort((a, b) => a.y - b.y);
@@ -225,6 +237,7 @@ export function startLoop() { requestAnimationFrame(loop); }
 export function showZone(t) { const z = $('zone'); z.textContent = t; z.classList.add('on'); clearTimeout(showZone.tm); showZone.tm = setTimeout(() => z.classList.remove('on'), 2000); }
 function arrive() {
   C.G.x = P.x; C.G.y = P.y; C.G.dir = P.dir;
+  if (!estComplexe()) return;
   const z = ZONES.find(z => z.test(P.x, P.y))?.nom || 'Couloir';
   if (z !== zoneCour) { zoneCour = z; if (z !== 'Couloir') showZone(z); }
 }

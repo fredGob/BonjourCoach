@@ -61,10 +61,13 @@ await teleport(4, 10, 'up'); await A(); await choisir('Séance d'); await choisi
 // aller au match
 await teleport(12, 15, 'up'); await A(); await choisir('Aller directement au match'); await wait(500); await dialogues();
 await wait(400); await shot('16-compo');
-await page.locator('#panel #tGo').click(); await wait(300); await shot('17-causerie'); await choisir('Motivante'); await dialogues();
+await page.locator('#panel #tGo').click(); await wait(300); await dialogues(); await shot('17-vestiaire');
+await page.locator('#bCauserie').click(); await wait(300); await shot('17b-causerie'); await choisir('Motivante'); await dialogues();
 await wait(1500); await shot('18-match');
 let n = 0;
 for (let i = 0; i < 600; i++) {
+  if (await page.locator('#bCauserie').count() && !(await page.locator('#ov2.on, #dlg.on').count())) { await shot('19-mitemps-vestiaire'); await page.locator('#bCauserie').click(); await wait(300); continue; }
+  if (await page.locator('#dlg.on').count()) { await page.locator('#dlg').click(); await wait(200); continue; }
   if (await page.locator('#ov2.on').count()) { await shot('19-mitemps-causerie'); await page.locator('#panel2 button').first().click(); await wait(300); continue; }
   if (await page.locator('#ov.on #aGo').count()) { await shot('20-mitemps'); await page.locator('#aGo').click(); await wait(300); continue; }
   if (await page.locator('#ov.on .notes').count()) { await shot('21-notes'); await page.locator('#panel [data-x]').click(); await wait(600); await shot('21b-stats'); await page.locator('#panel [data-x]').click(); await wait(500); break; }

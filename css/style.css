@@ -359,3 +359,5 @@ body.retour-flottant #bA{visibility:hidden}
 .sttab th{font-weight:400;color:var(--ink2);font-size:12px;text-align:right;padding:2px 4px}
 .sttab th:first-child,.sttab td:first-child{text-align:left}
 .sttab td{padding:5px 4px;border-bottom:1px solid #35423b;text-align:right;font-variant-numeric:tabular-nums}
+/* vestiaire du jour de match : pas de barre du haut ni de « Finir la journée », le bouton Causerie à la place */
+.app.vest .hud,.app.vest #bJour{display:none}

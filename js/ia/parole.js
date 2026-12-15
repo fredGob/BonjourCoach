@@ -58,6 +58,8 @@ export const DESCRIPTION_CAS = {
   content: 'il est content de la séance ou de l\'ambiance et le dit',
   promesse: 'le coach lui a promis d\'être titulaire dimanche ; il en reparle (motivé, mais il attend que la promesse soit tenue)',
   match: 'il revient sur son dernier match (voir dernier_match : très bon ou raté), fier ou contrarié selon le cas',
+  banc: 'c\'est le jour du match, au vestiaire : il commence sur le banc, il est déçu et veut savoir s\'il aura sa chance',
+  avantMatch: 'c\'est le jour du match, au vestiaire juste avant le coup d\'envoi : il dit son état d\'esprit (stress, envie, un mot sur l\'adversaire)',
   libre: 'il parle de ce qui le préoccupe cette semaine : son boulot, le prochain match, une anecdote du club, en restant cohérent avec son état',
 };
 export function effetsPour(cas) {

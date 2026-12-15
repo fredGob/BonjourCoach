@@ -12,6 +12,7 @@ import * as M from './ui/menus.js';
 import * as Tel from './ui/telephone.js';
 import { TOURS_MAX } from './ui/telephone.js';
 import { jourDeMatch, matchRapide, matchAmical } from './ui/match-ui.js';
+import { hooksVest } from './ui/vestiaire.js';
 import { initRetour } from './ui/retour.js';
 import { ecranReglagesIA } from './ui/reglages-ia.js';
 import { ecusson, lookJoueur } from './ui/art.js';
@@ -66,7 +67,7 @@ function parleur(nom) {
   const G = C.G; if (!G || !nom) return null;
   nom = nom.replace(' ✦', ''); // ✦ : réplique écrite par l'IA
   const sc = SCENARIOS[G.clubId], club = S.monClub(G);
-  return pnj().find(n => n.id === 'adjoint' ? nom === ADJOINT.nom
+  return W.hooks.pnj().find(n => n.id === 'adjoint' ? nom === ADJOINT.nom
     : n.id === 'intendante' ? nom === INTENDANTE.nom
     : n.id === 'president' ? nom === sc.president.nom || nom === sc.president.nom.split(' ')[0]
     : (() => { const j = club.joueurs.find(x => x.id === n.jid); return j && nom === `${j.prenom} ${j.nom}`; })()) || null;
@@ -229,11 +230,13 @@ async function president() {
   }
 }
 
-async function parlerJoueur(jid) {
+// vestiaire du jour de match : une discussion à part du quota de la semaine, sur un sujet donné (cas)
+hooksVest.parler = (jid, cas) => parlerJoueur(jid, { cas, horsQuota: true });
+async function parlerJoueur(jid, { cas = null, horsQuota = false } = {}) {
   const G = C.G, club = S.monClub(G), j = club.joueurs.find(x => x.id === jid), r = C.rng;
   const nom = `${j.prenom} ${j.nom}`;
   // pas de raison de parler, déjà parlé cette semaine, ou quota de la semaine atteint : un simple bonjour
-  if (!S.raisonDeParler(G, j) || !S.peutDiscuter(G)) {
+  if (!cas && (!S.raisonDeParler(G, j) || !S.peutDiscuter(G))) {
     const saluts = j.parle === G.semaine ? ['On s\'est déjà parlé cette semaine, coach. Tout va bien 👍', 'Je pense à ce que tu m\'as dit, coach.']
       : S.raisonDeParler(G, j) ? ['On en reparlera la semaine prochaine, coach. Tu as du monde à voir.', 'Pas le temps aujourd\'hui ? Pas grave, la semaine prochaine.']
       : ['Salut coach !', 'Ça va coach ? À tout à l\'heure sur le terrain.', 'Bien ou bien, coach ?', 'Je me change et j\'arrive, coach.', 'Salut coach. Grosse journée au boulot, mais je suis là.'];
@@ -243,14 +246,14 @@ async function parlerJoueur(jid) {
   // l'IA écrit ce que dit le joueur et 3 réponses possibles ; après ton choix, un 2e appel écrit sa vraie réaction.
   // Si une IA est branchée, aucune réplique toute faite : en cas d'échec, on le dit (et on pourra réessayer).
   const branchee = await IA.iaBranchee();
-  if (branchee) return discussionLibre(G, j, nom, fiche, r);
-  const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', Parole.casJoueur(G, j), r, { prioritaire: true }));
+  if (branchee) return discussionLibre(G, j, nom, fiche, r, { cas, horsQuota });
+  const iaRep = await enAttente(nom, Parole.echange(G, j, 'vestiaire', cas || Parole.casJoueur(G, j), r, { prioritaire: true }));
   if (!iaRep && branchee) return say([`${esc(j.prenom)} hésite, puis repart se changer.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}. Reviens lui parler pour réessayer.</small>`]);
   const ia = iaRep || Banque.sceneJoueur(G, j, 'vestiaire', r), marque = iaRep ? ' ✦' : '';
   await say([fiche + esc(ia.replique)], nom + marque);
   const i = await choice(`Répondre à ${esc(j.prenom)}`, ia.options.map(o => ({ t: esc(o.t) })));
   const o = ia.options[i], bilan = Parole.appliquer(G, j, o.effet);
-  S.compterDiscussion(G); j.parle = G.semaine; M.majHud();
+  if (!horsQuota) S.compterDiscussion(G); j.parle = G.semaine; M.majHud();
   if (iaRep) {
     // un temps de réflexion, même si l'IA est rapide
     const reac = await enAttente(nom, Promise.all([Parole.reaction(G, j, 'vestiaire', ia.replique, o, r), wait(1000)]).then(([x]) => x));
@@ -263,8 +266,8 @@ async function parlerJoueur(jid) {
 
 // saisie libre (demande de Fred, 14/12) : le joueur parle, le coach répond avec ses mots (jusqu'à 3 fois) ;
 // l'IA répond et classe toute la discussion dans un effet fermé, appliqué par le jeu
-async function discussionLibre(G, j, nom, fiche, r) {
-  const msg = await enAttente(nom, Parole.message(G, j, 'vestiaire', Parole.casJoueur(G, j), r, { prioritaire: true }));
+async function discussionLibre(G, j, nom, fiche, r, { cas = null, horsQuota = false } = {}) {
+  const msg = await enAttente(nom, Parole.message(G, j, 'vestiaire', cas || Parole.casJoueur(G, j), r, { prioritaire: true }));
   if (!msg) return say([`${esc(j.prenom)} hésite, puis repart se changer.`, `<small class="muted">L'IA n'a pas répondu : ${esc(IA.derniereErreur || 'pas de réponse')}. Reviens lui parler pour réessayer.</small>`]);
   await say([fiche + esc(msg.replique)], nom + ' ✦');
   const echanges = [{ de: 'eux', t: msg.replique }], avant = Parole.etatAvant(j);
@@ -272,7 +275,7 @@ async function discussionLibre(G, j, nom, fiche, r) {
   for (let tour = 0; tour < TOURS_MAX; tour++) {
     const t = await saisie(`Répondre à ${esc(j.prenom)}`, { place: tour ? 'Continuer la discussion…' : 'Écris ce que tu lui dis…', arreter: tour ? 'Terminer la discussion' : '' });
     if (!t) break;
-    if (!tour) { S.compterDiscussion(G); j.parle = G.semaine; M.majHud(); }
+    if (!tour) { if (!horsQuota) S.compterDiscussion(G); j.parle = G.semaine; M.majHud(); }
     echanges.push({ de: 'moi', t });
     await say([`« ${esc(t)} »`], 'Toi');
     const rep = await enAttente(nom, Promise.all([Parole.repondre(G, j, 'vestiaire', echanges, r), wait(1000)]).then(([x]) => x));

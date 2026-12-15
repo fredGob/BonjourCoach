@@ -7,10 +7,12 @@ import { say, narrate, choice, openPanel, closePanel, bind, whenClosed } from '.
 import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { ecusson } from './art.js';
 import { creerTerrain } from './terrain-match.js';
+import { vestiaire } from './vestiaire.js';
+import { DESCRIPTION_CAS } from '../ia/parole.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, ATTAQUES, ORIENTATIONS, FAMILLES, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe, attaquesDispo, toursMatch,
   statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent, efficacite, baseXg, chanceBut, XG_MAX } from '../engine/combat.js';
-import { monClub, prochainMatch, preparerMatch, preparerAmical, adversaireAmical, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
+import { side, monClub, prochainMatch, preparerMatch, preparerAmical, adversaireAmical, iaMiTemps, cloturerSemaine, rang } from '../engine/semaine.js';
 
 // ------------------------------------------------------------------ causerie
 function effetCauserie(G, choix, contexte) {
@@ -25,6 +27,7 @@ const CAUSERIES = [
   { t: 'Motivante', sub: 'On croit en nous, on peut battre n\'importe qui aujourd\'hui !' },
   { t: 'Rentre-dedans', sub: 'Je veux voir du caractère. Celui qui ne se bat pas sort.' },
 ];
+const PAS_ENCORE = { t: 'Pas encore', sub: 'Je fais encore un tour dans le vestiaire.' };
 const REACTION = { 1: 'Les regards s\'allument. Le vestiaire est gonflé à bloc.', 0: 'Les joueurs hochent la tête, sans plus.', '-1': 'Quelques regards fuyants. Le message est mal passé.' };
 
 // ------------------------------------------------------------------ le jour de match
@@ -34,8 +37,17 @@ export async function jourDeMatch() {
   await ecranTactique({ titre: 'Composition du jour', bouton: 'Valider la compo' });
   const est = estimation(G), r = est.fm.F / est.fl.F;
   const ctxt = r > 1.06 ? 'favori' : r < 0.94 ? 'outsider' : 'serre';
-  const ch = await choice('Causerie d\'avant-match', CAUSERIES, { intro: `<p class="muted">${ctxt === 'favori' ? 'Sur le papier, vous êtes favoris.' : ctxt === 'outsider' ? 'Sur le papier, l\'adversaire est plus fort.' : 'Le match s\'annonce serré.'}</p>` });
-  await say(REACTION[effetCauserie(G, ch, ctxt)], 'Vestiaire');
+  const papier = ctxt === 'favori' ? 'Sur le papier, vous êtes favoris.' : ctxt === 'outsider' ? 'Sur le papier, l\'adversaire est plus fort.' : 'Le match s\'annonce serré.';
+  // le vestiaire (choix de Fred, 15/12) : on parle à 2 joueurs au plus, puis la causerie au tableau lance le match
+  const moi = side(G, G.me);
+  await vestiaire(G, { onze: moi.onze.map(o => o.id), banc: moi.banc, max: 2,
+    intro: ['Dans le vestiaire, les gars se changent. Les noms sont sur les casiers, les remplaçants ont la chasuble jaune.', 'Va voir un ou deux joueurs si tu veux, puis rejoins le tableau pour la causerie.'],
+    momo: `${papier} Quand tu veux, on se retrouve au tableau.`,
+    causerie: async () => {
+      const ch = await choice('Causerie d\'avant-match', [...CAUSERIES, PAS_ENCORE], { intro: `<p class="muted">${papier}</p>` });
+      if (ch === CAUSERIES.length) return false;
+      await say(REACTION[effetCauserie(G, ch, ctxt)], 'Vestiaire');
+    } });
   const { M, k } = preparerMatch(G, C.rng);
   await combat(G, M, k, !!G.scout[G.semaine]);
   const notes = noter(M, C.rng);
@@ -245,8 +257,23 @@ function changements(M, k, titre, miTemps = false) {
 async function miTemps(G, M, k, adapte, amical = false) {
   const moi = M.sides[k], lui = M.sides[1 - k], d = M.score[k] - M.score[1 - k];
   const ph = phraseStyle(moi.style, lui.style);
-  const i = await choice('Mi-temps · causerie', CAUSERIES, { intro: `<p>Score : <b>${M.score[k]} - ${M.score[1 - k]}</b>. Ils jouent en ${chipStyle(lui.style)}${adapte ? ' <span class="bad">(leur coach vient de changer de plan)</span>' : ''}.</p><p class="${ph.ton === 'bon' ? 'good' : ph.ton === 'mauvais' ? 'bad' : 'muted'}">${ph.txt}</p>` });
-  if (!amical) toast(REACTION[effetCauserie(G, i, d > 0 ? 'gagne' : d < 0 ? 'mene' : 'nul')]);   // en amical, la causerie ne touche pas le moral
+  const intro = `<p>Score : <b>${M.score[k]} - ${M.score[1 - k]}</b>. Ils jouent en ${chipStyle(lui.style)}${adapte ? ' <span class="bad">(leur coach vient de changer de plan)</span>' : ''}.</p><p class="${ph.ton === 'bon' ? 'good' : ph.ton === 'mauvais' ? 'bad' : 'muted'}">${ph.txt}</p>`;
+  if (amical) { await choice('Mi-temps · causerie', CAUSERIES, { intro }); return changements(M, k, 'Consignes pour la seconde période', true); }   // en amical, la causerie ne touche pas le moral
+  // mi-temps au vestiaire (choix de Fred, 15/12) : une discussion possible, puis la causerie
+  const etat = d > 0 ? `vous menez ${M.score[k]}-${M.score[1 - k]}` : d < 0 ? `vous êtes menés ${M.score[k]}-${M.score[1 - k]}` : `c'est ${M.score[k]}-${M.score[1 - k]}`;
+  DESCRIPTION_CAS.miTemps = `c'est la mi-temps du match (${etat}), au vestiaire : il réagit à la première période et dit ce qu'il ressent`;
+  DESCRIPTION_CAS.entrer = `c'est la mi-temps du match (${etat}) ; il est remplaçant et demande à entrer en seconde période`;
+  DESCRIPTION_CAS.fatigueMT = `c'est la mi-temps du match (${etat}) ; il est cuit physiquement et le dit franchement`;
+  $('match').classList.remove('on');
+  await vestiaire(G, { onze: moi.onze.map(o => o.id), banc: moi.banc, mi: true, max: 1, souffle: M.souffle,
+    intro: [`Mi-temps. ${etat[0].toUpperCase() + etat.slice(1)}. Les gars rentrent au vestiaire.`],
+    momo: `${ph.txt} On se retrouve au tableau pour la causerie.`,
+    causerie: async () => {
+      const i = await choice('Mi-temps · causerie', [...CAUSERIES, PAS_ENCORE], { intro });
+      if (i === CAUSERIES.length) return false;
+      toast(REACTION[effetCauserie(G, i, d > 0 ? 'gagne' : d < 0 ? 'mene' : 'nul')]);
+    } });
+  $('match').classList.add('on');
   await changements(M, k, 'Consignes pour la seconde période', true);
 }
 
