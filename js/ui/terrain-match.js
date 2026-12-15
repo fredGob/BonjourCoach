@@ -53,7 +53,7 @@ export function creerTerrain(cv, M, k) {
   // Vue de la tribune latérale, en pixel-art : la longueur à l'horizontale (notre but à gauche), la largeur s'enfonce vers le haut
   // avec un léger décalage vers la droite (projection oblique). On dessine sur une petite toile (1 pixel d'art = PIX px à l'écran),
   // agrandie sans lissage.
-  const PIX = 2, SH = 0.3, KY = 0.95, HAUT_SPRITE = 9;
+  const PIX = 2, SH = 0.3, KY = 0.95, HAUT_SPRITE = 12;
   const art = document.createElement('canvas'), ac = art.getContext('2d');
   let AW = 0, AH = 0;
   T.redim = () => {
@@ -102,22 +102,32 @@ export function creerTerrain(cv, M, k) {
     ac.fillStyle = '#ffffff';
     for (const [a, b] of [[[30.34, y0, 0], [30.34, y0, hb]], [[37.66, y0, 0], [37.66, y0, hb]], [[30.34, y0, hb], [37.66, y0, hb]]]) seg(...P(...a), ...P(...b));
   }
-  // un joueur : 5 × 9 pixels d'art (ombre, jambes qui alternent en course, short, maillot à manches, tête, cheveux)
+  // un joueur : 7 × 12 pixels d'art (ombre, jambes qui alternent en course, short, maillot à manches, tête, cheveux).
+  // Les maillots trop sombres sont éclaircis pour ressortir sur la pelouse ; le short et les manches prennent la 2e couleur du club.
   const PEAUX = ['#e9c09a', '#d6a27a', '#b07850', '#8a5a3a', '#f0cfae'], CHEVEUX = ['#3a2414', '#1d1410', '#6b4422', '#c9a25a', '#2a2a2a', '#8a3a1a'];
   const hache = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  // couleur vive : on garde la teinte, on remonte la luminosité (et la saturation) des couleurs trop sombres
+  const vif = hex => {
+    const [r, g, b] = teinte(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, d = mx - mn;
+    let hh = 0; if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    const s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0, l = Math.max(l0, 0.52), sat = s0 > 0.15 ? Math.max(s0, 0.55) : s0;
+    return `hsl(${Math.round(hh * 60)},${Math.round(sat * 100)}%,${Math.round(l * 100)}%)`;
+  };
+  for (const c of coul) { c.maillot = vif(c.fond); c.gbv = vif(c.gb); c.short = c.bord; }
   function bonhomme(p, c, now) {
     const X = Math.round(PX(p.x, p.y)), Y = Math.round(PY(p.x, p.y)), gb = p.poste === 'GB', h = hache(p.id);
     const court = Math.hypot(p.vx || 0, p.vy || 0) > 1.2, pas = court && Math.floor(now / 110 + (h & 3)) % 2;
-    ac.fillStyle = 'rgba(0,0,0,.32)'; ac.fillRect(X - 2, Y, 5, 1);
-    if (T.actif === p) { ac.fillStyle = '#ffe680'; ac.fillRect(X - 3, Y + 1, 7, 1); }
-    // contour sombre : le joueur se détache de la pelouse, quelle que soit la couleur du maillot
-    ac.fillStyle = 'rgba(12,20,12,.85)'; ac.fillRect(X - 2, Y - 9, 5, 3); ac.fillRect(X - 3, Y - 7, 7, 4); ac.fillRect(X - 2, Y - 4, 5, 4);
-    ac.fillStyle = '#1a1a1a'; ac.fillRect(X - 1, Y - 2 - (pas ? 1 : 0), 1, pas ? 3 : 2); ac.fillRect(X + 1, Y - 2 - (pas ? 0 : court ? 1 : 0), 1, 2 + (court && !pas ? 1 : 0));
-    ac.fillStyle = gb ? '#222' : c.short; ac.fillRect(X - 1, Y - 3, 3, 1);
-    ac.fillStyle = gb ? c.gb : c.fond; ac.fillRect(X - 1, Y - 6, 3, 3);
-    ac.fillStyle = gb ? '#222' : c.bord; ac.fillRect(X - 2, Y - 6, 1, 2); ac.fillRect(X + 2, Y - 6, 1, 2);
-    ac.fillStyle = PEAUX[h % PEAUX.length]; ac.fillRect(X - 1, Y - 8, 3, 2);
-    ac.fillStyle = CHEVEUX[(h >> 3) % CHEVEUX.length]; ac.fillRect(X - 1, Y - 8, 3, 1);
+    const r = (x, y, w, hh) => ac.fillRect(X + x, Y + y, w, hh);
+    ac.fillStyle = 'rgba(0,0,0,.32)'; r(-3, 0, 7, 1);
+    if (T.actif === p) { ac.fillStyle = '#ffe680'; r(-4, 1, 9, 1); }
+    // contour fin, sombre mais pas noir
+    ac.fillStyle = 'rgba(15,25,15,.55)'; r(-2, -12, 5, 4); r(-3, -9, 7, 6); r(-2, -3, 5, 3);
+    ac.fillStyle = '#1a1a1a'; r(-1, -2 - (pas ? 1 : 0), 1, 2 + (pas ? 1 : 0)); r(1, -2 - (court && !pas ? 1 : 0), 1, 2 + (court && !pas ? 1 : 0));   // jambes
+    ac.fillStyle = gb ? '#222' : c.short; r(-1, -4, 3, 2);                                      // short
+    ac.fillStyle = gb ? c.gbv : c.maillot; r(-2, -8, 5, 4);                                      // maillot
+    ac.fillStyle = gb ? '#222' : c.short; r(-2, -8, 1, 2); r(2, -8, 1, 2);                        // manches
+    ac.fillStyle = PEAUX[h % PEAUX.length]; r(-1, -11, 3, 3);
+    ac.fillStyle = CHEVEUX[(h >> 3) % CHEVEUX.length]; r(-1, -11, 3, 1);
   }
   function balle() {
     const b = T.ballon, h = b.h * 6, X = Math.round(PX(b.x, b.y)), Y = Math.round(PY(b.x, b.y));
