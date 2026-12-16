@@ -1,4 +1,4 @@
-// Terrain du match aux vraies proportions (105 × 68), vu de la tribune latérale en pixel-art : les 22 joueurs en petits bonshommes,
+// Terrain du match aux vraies proportions (105 × 68), vu de la tribune latérale en pixel-art HD : les 22 joueurs en petits bonshommes,
 // le numéro du porteur du ballon au-dessus de sa tête. Notre équipe attaque de gauche à droite (dans le code : « vers le haut »). Chaque attaque a sa petite animation (le ballon passe de joueur en joueur),
 // une attaque ratée finit chez l'adversaire, un KO finit au fond des filets.
 // Coordonnées « terrain » : x de 0 à 68 (gauche → droite), y de 0 (but du haut) à 105 (notre but).
@@ -50,89 +50,191 @@ export function creerTerrain(cv, M, k) {
   T.proche = (kk, pt) => T.joueurs[kk].filter(p => p.poste !== 'GB').reduce((b, p) => Math.hypot(p.x - pt.x, p.y - pt.y) < Math.hypot(b.x - pt.x, b.y - pt.y) ? p : b);
 
   // ------------------------------------------------------------------ dessin
-  // Vue de la tribune latérale, en pixel-art : la longueur à l'horizontale (notre but à gauche), la largeur s'enfonce vers le haut
-  // avec un léger décalage vers la droite (projection oblique). On dessine sur une petite toile (1 pixel d'art = PIX px à l'écran),
-  // agrandie sans lissage.
-  const PIX = 2, SH = 0.3, KY = 0.95, HAUT_SPRITE = 12;
+  // Vue de la tribune latérale, en pixel-art HD (choix de Fred, 16/12) : la longueur à l'horizontale (notre but à gauche),
+  // la largeur s'enfonce vers le haut avec un léger décalage vers la droite (projection oblique). On dessine sur une toile
+  // à 1 pixel d'art = PIX px CSS, agrandie sans lissage. Le décor fixe (pelouse, lignes, main courante, arbre, cabane) est
+  // peint une fois par taille d'écran ; seuls les buts, les joueurs et le ballon sont redessinés à chaque image.
+  const PIX = 1, SH = 0.3, KY = 0.95, HAUT_SPRITE = 26, DECOR = 44;
   const art = document.createElement('canvas'), ac = art.getContext('2d');
+  const fond = document.createElement('canvas'); let fc = fond.getContext('2d');
   let AW = 0, AH = 0;
   T.redim = () => {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
-    AW = Math.ceil(W / PIX); AH = Math.ceil(H / PIX); art.width = AW; art.height = AH;
-    ech = Math.min((AW - 8) / (LONG + LARG * SH), (AH - HAUT_SPRITE - 4) / (LARG * KY));
-    ox = (AW - (LONG + LARG * SH) * ech) / 2; oy = (AH - LARG * KY * ech) / 2 + HAUT_SPRITE / 2;
+    AW = Math.ceil(W / PIX); AH = Math.ceil(H / PIX); art.width = fond.width = AW; art.height = fond.height = AH;
+    ech = Math.min((AW - 8) / (LONG + LARG * SH), (AH - HAUT_SPRITE - DECOR) / (LARG * KY));
+    ox = (AW - (LONG + LARG * SH) * ech) / 2; oy = DECOR + (AH - DECOR - HAUT_SPRITE / 2 - LARG * KY * ech) / 2 + HAUT_SPRITE / 2;
+    if (AW && AH) peindreFond();
   };
-  // terrain (x largeur 0 = tribune d'en face, y longueur 0 = but adverse) → petite toile ; h = hauteur en mètres
+  // terrain (x largeur 0 = tribune d'en face, y longueur 0 = but adverse) → toile ; h = hauteur en mètres
   const PX = (x, y) => ox + ((LONG - y) + (LARG - x) * SH) * ech;
   const PY = (x, y, h = 0) => oy + (x * KY - h) * ech;
-  // tracés au pixel près (pas d'anticrénelage) : segments de Bresenham
-  function seg(x0, y0, x1, y1) {
+  // tracés au pixel près (pas d'anticrénelage) : segments de Bresenham, sur la toile c
+  function seg(x0, y0, x1, y1, c = ac) {
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let e = dx + dy;
-    for (let i = 0; i < 2000; i++) { ac.fillRect(x0, y0, 1, 1); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+    for (let i = 0; i < 4000; i++) { c.fillRect(x0, y0, 1, 1); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
   }
-  const trait = pts => { for (let i = 1; i < pts.length; i++) seg(PX(...pts[i - 1]), PY(...pts[i - 1]), PX(...pts[i]), PY(...pts[i])); };
-  const arc = (cx, cy, r, a0, a1) => { const l = []; for (let i = 0; i <= 24; i++) { const a = a0 + (a1 - a0) * i / 24; l.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } trait(l); };
-  function quad(pts) { ac.beginPath(); pts.forEach(([x, y], i) => { const X = Math.round(PX(x, y)), Y = Math.round(PY(x, y)); i ? ac.lineTo(X, Y) : ac.moveTo(X, Y); }); ac.closePath(); ac.fill(); }
-  function pelouse() {
-    ac.fillStyle = '#1d2d1f'; ac.fillRect(0, 0, AW, AH);
-    ac.fillStyle = '#2e5a2a'; quad([[-3, -4], [LARG + 3, -4], [LARG + 3, LONG + 4], [-3, LONG + 4]]);
-    for (let i = 0; i < 14; i++) { ac.fillStyle = i % 2 ? '#3d7f38' : '#45893f'; quad([[0, i * 7.5], [LARG, i * 7.5], [LARG, (i + 1) * 7.5], [0, (i + 1) * 7.5]]); }
-    ac.fillStyle = '#e6efdc';
-    trait([[0, 0], [LARG, 0], [LARG, LONG], [0, LONG], [0, 0]]); trait([[0, 52.5], [LARG, 52.5]]);
-    arc(34, 52.5, 9.15, 0, 2 * Math.PI);
-    for (const y0 of [0, LONG]) {
-      const s = y0 ? -1 : 1;
-      trait([[13.84, y0], [13.84, y0 + 16.5 * s], [54.16, y0 + 16.5 * s], [54.16, y0]]);
-      trait([[24.84, y0], [24.84, y0 + 5.5 * s], [43.16, y0 + 5.5 * s], [43.16, y0]]);
-      arc(34, y0 + 11 * s, 9.15, s > 0 ? 0.65 : Math.PI + 0.65, s > 0 ? Math.PI - 0.65 : 2 * Math.PI - 0.65);
+  const trait = pts => { for (let i = 1; i < pts.length; i++) seg(PX(...pts[i - 1]), PY(...pts[i - 1]), PX(...pts[i]), PY(...pts[i]), fc); };
+  const arc = (cx, cy, r, a0, a1) => { const l = []; for (let i = 0; i <= 40; i++) { const a = a0 + (a1 - a0) * i / 40; l.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } trait(l); };
+  function quad(pts, c = fc) { c.beginPath(); pts.forEach(([x, y], i) => { const X = Math.round(PX(x, y)), Y = Math.round(PY(x, y)); i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); c.fill(); }
+  const bruit = (x, y, k = 0) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+  // décor fixe : herbe autour, pelouse tondue en bandes (dégradé + grain), zones usées, lignes, main courante, arbre et cabane
+  function peindreFond() {
+    fc = fond.getContext('2d');
+    fc.fillStyle = '#26401f'; fc.fillRect(0, 0, AW, AH);
+    fc.fillStyle = '#2f5326'; quad([[-6, -6], [LARG + 6, -6], [LARG + 6, LONG + 6], [-6, LONG + 6]]);
+    const y0 = Math.round(PY(0, 0)), y1 = Math.round(PY(LARG, 0));
+    for (let i = 0; i < 14; i++) {
+      const g = fc.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, i % 2 ? '#3a7434' : '#417e3a'); g.addColorStop(1, i % 2 ? '#478c3f' : '#4f9746');
+      fc.fillStyle = g; quad([[0, i * 7.5], [LARG, i * 7.5], [LARG, (i + 1) * 7.5], [0, (i + 1) * 7.5]]);
     }
+    // grain de l'herbe et terre battue devant les buts et au rond central (un terrain de district qui a vécu)
+    const img = fc.getImageData(0, 0, AW, AH), px = img.data;
+    const usure = (sx, sy) => {
+      let u = 0;
+      for (const [cx, cy, rx, ry] of [[34, 3, 6, 4], [34, LONG - 3, 6, 4], [34, 52.5, 5, 3]]) {
+        const ex = (PX(cx, cy) - sx) / (rx * ech), ey = (PY(cx, cy) - sy) / (ry * ech * KY);
+        u = Math.max(u, 1 - Math.hypot(ex, ey));
+      }
+      return u;
+    };
+    for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) {
+      const i = (y * AW + x) * 4, n = bruit(x, y) - 0.5;
+      let r = px[i], g = px[i + 1], b = px[i + 2];
+      r += n * 14; g += n * 18; b += n * 10;
+      const u = usure(x, y);
+      if (u > 0 && bruit(x, y, 3) < u * 1.1) { const t = 0.55 + n * 0.4; r = r + (112 - r) * t; g = g + (100 - g) * t; b = b + (66 - b) * t; }
+      px[i] = r; px[i + 1] = g; px[i + 2] = b;
+    }
+    fc.putImageData(img, 0, 0);
+    // lignes à la chaux
+    fc.fillStyle = 'rgba(238,242,226,.92)';
+    trait([[0, 0], [LARG, 0], [LARG, LONG], [0, LONG], [0, 0]]); trait([[0, 52.5], [LARG, 52.5]]);
+    arc(34, 52.5, 9.15, 0, 2 * Math.PI); fc.fillRect(Math.round(PX(34, 52.5)), Math.round(PY(34, 52.5)), 2, 1);
+    for (const yb of [0, LONG]) {
+      const sg = yb ? -1 : 1;
+      trait([[13.84, yb], [13.84, yb + 16.5 * sg], [54.16, yb + 16.5 * sg], [54.16, yb]]);
+      trait([[24.84, yb], [24.84, yb + 5.5 * sg], [43.16, yb + 5.5 * sg], [43.16, yb]]);
+      arc(34, yb + 11 * sg, 9.15, sg > 0 ? 0.65 : Math.PI + 0.65, sg > 0 ? Math.PI - 0.65 : 2 * Math.PI - 0.65);
+      fc.fillRect(Math.round(PX(34, yb + 11 * sg)), Math.round(PY(34, yb + 11 * sg)), 2, 1);
+    }
+    // l'arbre et la cabane, derrière la main courante d'en face
+    arbre(PX(-9, 88), PY(-9, 88), 1.25); arbre(PX(-8, 4), PY(-8, 4), 1); cabane(PX(-7.5, 40), PY(-7.5, 40));
+    // main courante : barre blanche à 1,1 m, poteau tous les 3,5 m (côté tribune d'en face et derrière les buts)
+    const rail = (a, b) => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3.5));
+      fc.fillStyle = '#c8ccc4'; seg(PX(...a), PY(...a, 1.1), PX(...b), PY(...b, 1.1), fc);
+      fc.fillStyle = 'rgba(0,0,0,.18)'; seg(PX(...a), PY(...a, 1.1) + 1, PX(...b), PY(...b, 1.1) + 1, fc);
+      for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n; fc.fillStyle = '#9aa098'; seg(PX(x, y), PY(x, y), PX(x, y), PY(x, y, 1.1), fc); } };
+    rail([-3.5, LONG + 4], [-3.5, -4]);
   }
-  // but et filet (gonflé après un but) : dessiné en deux fois, le fond avant les joueurs, les montants après ceux qui sont derrière
+  function arbre(x, y, k) {
+    x = Math.round(x); y = Math.round(y); const R = Math.round(11 * k), Ht = Math.round(9 * k);
+    fc.fillStyle = 'rgba(0,0,0,.25)'; fc.beginPath(); fc.ellipse(x + 3, y, R, R * 0.3, 0, 0, 7); fc.fill();
+    fc.fillStyle = '#3a2818'; fc.fillRect(x - 2, y - Ht, 4, Ht); fc.fillStyle = '#5a4028'; fc.fillRect(x - 2, y - Ht, 1, Ht);
+    for (const [dx, dy, rr, c] of [[0, -Ht - R + 3, R, '#1f3d1c'], [-R / 2, -Ht - R / 2, R * 0.7, '#24461f'], [R / 2, -Ht - R / 2 + 1, R * 0.7, '#21421d'], [-2, -Ht - R + 1, R * 0.65, '#2d5a28'], [-R / 3, -Ht - R - 1, R * 0.4, '#3a6e30']])
+      for (let yy = -rr; yy <= rr; yy++) for (let xx = -rr; xx <= rr; xx++) if (xx * xx + yy * yy <= rr * rr && bruit(x + dx + xx, y + dy + yy, 7) > 0.08) { fc.fillStyle = c; fc.fillRect(Math.round(x + dx + xx), Math.round(y + dy + yy), 1, 1); }
+  }
+  function cabane(x, y) {
+    x = Math.round(x); y = Math.round(y); const L = 32, Hh = 15;
+    fc.fillStyle = 'rgba(0,0,0,.25)'; fc.fillRect(x - L / 2 + 2, y, L + 2, 3);
+    fc.fillStyle = '#6a4a2c'; fc.fillRect(x - L / 2, y - Hh, L, Hh);
+    fc.fillStyle = '#7c5834'; for (let i = 0; i < Hh; i += 3) fc.fillRect(x - L / 2, y - Hh + i, L, 1);
+    fc.fillStyle = '#3e2a18'; fc.fillRect(x - L / 2 + 4, y - 9, 5, 9);   // porte
+    fc.fillStyle = '#9ac0d0'; fc.fillRect(x + 3, y - 10, 6, 4); fc.fillStyle = '#3e2a18'; fc.fillRect(x + 5, y - 10, 1, 4);   // fenêtre
+    fc.fillStyle = '#7a2a22'; for (let i = 0; i < 6; i++) fc.fillRect(x - L / 2 - 2 + i, y - Hh - 1 - i, L + 4 - 2 * i, 1);   // toit de tuiles
+    fc.fillStyle = '#5a1e18'; fc.fillRect(x - L / 2 - 2, y - Hh - 1, L + 4, 1);
+  }
+  // but et filet (gonflé après un but)
   function but(haut) {
     const y0 = haut ? 0 : LONG, s = haut ? -1 : 1, g = T.filet && (T.filet.haut === haut) ? T.filet.v : 0, prof = 2 + g, hb = 2.44;
     const P = (x, y, h) => [Math.round(PX(x, y)), Math.round(PY(x, y, h))];
-    ac.fillStyle = 'rgba(235,240,230,.28)';
+    ac.fillStyle = 'rgba(235,240,230,.22)';
     ac.beginPath(); [[30.34, y0, 0], [30.34, y0 + prof * s, 0], [30.34, y0 + prof * s, hb], [37.66, y0 + prof * s, hb], [37.66, y0 + prof * s, 0], [37.66, y0, 0], [37.66, y0, hb], [30.34, y0, hb]]
       .forEach((q, i) => { const [X, Y] = P(...q); i ? ac.lineTo(X, Y) : ac.moveTo(X, Y); }); ac.closePath(); ac.fill();
-    ac.fillStyle = 'rgba(235,240,230,.5)';
+    // mailles du filet
+    ac.fillStyle = 'rgba(235,240,230,.35)';
+    for (let i = 1; i < 6; i++) { const x = 30.34 + 7.32 * i / 6; seg(...P(x, y0 + prof * s, 0), ...P(x, y0 + prof * s, hb)); }
+    for (let i = 1; i < 3; i++) { const h = hb * i / 3; seg(...P(30.34, y0 + prof * s, h), ...P(37.66, y0 + prof * s, h)); }
+    ac.fillStyle = 'rgba(235,240,230,.55)';
     for (const [a, b] of [[[30.34, y0 + prof * s, 0], [30.34, y0 + prof * s, hb]], [[37.66, y0 + prof * s, 0], [37.66, y0 + prof * s, hb]], [[30.34, y0 + prof * s, hb], [37.66, y0 + prof * s, hb]], [[30.34, y0, hb], [30.34, y0 + prof * s, hb]], [[37.66, y0, hb], [37.66, y0 + prof * s, hb]]]) seg(...P(...a), ...P(...b));
     ac.fillStyle = '#ffffff';
-    for (const [a, b] of [[[30.34, y0, 0], [30.34, y0, hb]], [[37.66, y0, 0], [37.66, y0, hb]], [[30.34, y0, hb], [37.66, y0, hb]]]) seg(...P(...a), ...P(...b));
+    for (const [a, b] of [[[30.34, y0, 0], [30.34, y0, hb]], [[37.66, y0, 0], [37.66, y0, hb]], [[30.34, y0, hb], [37.66, y0, hb]]]) { const p0 = P(...a), p1 = P(...b); seg(...p0, ...p1); seg(p0[0] + 1, p0[1], p1[0] + 1, p1[1]); }
   }
-  // un joueur : 7 × 12 pixels d'art (ombre, jambes qui alternent en course, short, maillot à manches, tête, cheveux).
-  // Les maillots trop sombres sont éclaircis pour ressortir sur la pelouse ; le short et les manches prennent la 2e couleur du club.
+  // un joueur : 13 × 26 pixels d'art, maillot ombré (clair à gauche, foncé à droite), col et manches en 2e couleur,
+  // chaussettes et crampons, gants pour le gardien. Course en 4 images calée sur la distance parcourue (les pieds ne glissent pas),
+  // bras qui balancent, buste qui monte d'un pixel au temps de suspension, tête tournée vers où il court.
   const PEAUX = ['#e9c09a', '#d6a27a', '#b07850', '#8a5a3a', '#f0cfae'], CHEVEUX = ['#3a2414', '#1d1410', '#6b4422', '#c9a25a', '#2a2a2a', '#8a3a1a'];
   const hache = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  const rgb = a => `rgb(${a.map(v => Math.round(Math.max(0, Math.min(255, v)))).join(',')})`;
+  const mel = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   // couleur vive : on garde la teinte, on remonte la luminosité (et la saturation) des couleurs trop sombres
-  const vif = hex => {
+  function vif(hex) {
     const [r, g, b] = teinte(hex).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, d = mx - mn;
     let hh = 0; if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    const s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0, l = Math.max(l0, 0.52), sat = s0 > 0.15 ? Math.max(s0, 0.55) : s0;
-    return `hsl(${Math.round(hh * 60)},${Math.round(sat * 100)}%,${Math.round(l * 100)}%)`;
-  };
-  for (const c of coul) { c.maillot = vif(c.fond); c.gbv = vif(c.gb); c.short = c.bord; }
+    const s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0, l = Math.max(l0, 0.5), sat = s0 > 0.15 ? Math.max(s0, 0.55) : s0;
+    const C = (1 - Math.abs(2 * l - 1)) * sat, X = C * (1 - Math.abs(hh % 2 - 1)), m = l - C / 2;
+    const [r1, g1, b1] = hh < 1 ? [C, X, 0] : hh < 2 ? [X, C, 0] : hh < 3 ? [0, C, X] : hh < 4 ? [0, X, C] : hh < 5 ? [X, 0, C] : [C, 0, X];
+    return [r1 + m, g1 + m, b1 + m].map(v => v * 255);
+  }
+  const NOIR = [20, 28, 22];
+  for (const c of coul) {
+    const m = vif(c.fond), g = vif(c.gb), s2 = teinte(c.bord);
+    c.m = { base: rgb(m), clair: rgb(mel(m, [255, 255, 255], 0.28)), fonce: rgb(mel(m, NOIR, 0.35)) };
+    c.g = { base: rgb(g), clair: rgb(mel(g, [255, 255, 255], 0.28)), fonce: rgb(mel(g, NOIR, 0.35)) };
+    c.s2 = rgb(s2); c.s2f = rgb(mel(s2, NOIR, 0.3));
+  }
+  // jambes pour les 4 images de course : [levée du pied gauche, levée du pied droit, écart]
+  const FOULEE = [[3, 0, 1], [1, 1, 0], [0, 3, 1], [1, 1, 0]];
   function bonhomme(p, c, now) {
     const X = Math.round(PX(p.x, p.y)), Y = Math.round(PY(p.x, p.y)), gb = p.poste === 'GB', h = hache(p.id);
-    const court = Math.hypot(p.vx || 0, p.vy || 0) > 1.2, pas = court && Math.floor(now / 110 + (h & 3)) % 2;
-    const r = (x, y, w, hh) => ac.fillRect(X + x, Y + y, w, hh);
-    ac.fillStyle = 'rgba(0,0,0,.32)'; r(-3, 0, 7, 1);
-    if (T.actif === p) { ac.fillStyle = '#ffe680'; r(-4, 1, 9, 1); }
-    // contour fin, sombre mais pas noir
-    ac.fillStyle = 'rgba(15,25,15,.55)'; r(-2, -12, 5, 4); r(-3, -9, 7, 6); r(-2, -3, 5, 3);
-    ac.fillStyle = '#1a1a1a'; r(-1, -2 - (pas ? 1 : 0), 1, 2 + (pas ? 1 : 0)); r(1, -2 - (court && !pas ? 1 : 0), 1, 2 + (court && !pas ? 1 : 0));   // jambes
-    ac.fillStyle = gb ? '#222' : c.short; r(-1, -4, 3, 2);                                      // short
-    ac.fillStyle = gb ? c.gbv : c.maillot; r(-2, -8, 5, 4);                                      // maillot
-    ac.fillStyle = gb ? '#222' : c.short; r(-2, -8, 1, 2); r(2, -8, 1, 2);                        // manches
-    ac.fillStyle = PEAUX[h % PEAUX.length]; r(-1, -11, 3, 3);
-    ac.fillStyle = CHEVEUX[(h >> 3) % CHEVEUX.length]; r(-1, -11, 3, 1);
+    const v = Math.hypot(p.vx || 0, p.vy || 0), court = v > 1.2;
+    const im = court ? Math.floor((p.foulee || 0) / 0.85 + (h & 3)) % 4 : -1;
+    const [lg, ld, ec] = court ? FOULEE[im] : [0, 0, 0], bob = court && im % 2 ? -1 : 0;
+    // côté vers lequel il court, à l'écran (la tête et le buste s'y penchent d'un pixel)
+    const sx = court ? Math.sign(Math.round(-(p.vy || 0) - (p.vx || 0) * SH)) : 0;
+    const O = '#14201a', M = gb ? c.g : c.m, S2 = gb ? '#2a2a2a' : c.s2, S2f = gb ? '#1a1a1a' : c.s2f, peau = PEAUX[h % PEAUX.length], chev = CHEVEUX[(h >> 3) % CHEVEUX.length];
+    const r = (x, y, w, hh, col) => { ac.fillStyle = col; ac.fillRect(X + x, Y + y, w, hh); };
+    // ombre au sol, et anneau doré sous le porteur du ballon
+    r(-5, 0, 11, 1, 'rgba(0,0,0,.3)'); r(-4, 1, 9, 1, 'rgba(0,0,0,.18)');
+    if (T.actif === p) { r(-6, 0, 2, 2, '#ffe680'); r(5, 0, 2, 2, '#ffe680'); r(-4, 2, 9, 1, '#ffe680'); r(-4, -1, 9, 1, 'rgba(255,230,128,.5)'); }
+    const by = Y + bob;   // haut du corps
+    const R = (x, y, w, hh, col) => { ac.fillStyle = col; ac.fillRect(X + x, by + y, w, hh); };
+    // jambes : contour, cuisse, chaussette, crampon
+    for (const [x0, lev] of [[-3 - ec, lg], [1 + ec, ld]]) {
+      const haut = by - 7, bas = Y - lev;
+      r(x0, haut - Y, 3, bas - haut + 1, O);
+      r(x0 + 1, haut - Y, 1, 2, peau); r(x0 + 1, haut - Y + 2, 1, Math.max(1, bas - haut - 2), S2);
+      r(x0, bas - Y, 3, 1, '#0c0c0c');
+    }
+    // short
+    R(-4, -11, 9, 5, O); R(-3, -10, 7, 3, gb ? '#2a2a2a' : S2); R(-3, -8, 7, 1, S2f);
+    // maillot ombré, col
+    R(-5 + sx, -19, 11, 9, O); R(-4 + sx, -18, 9, 7, M.base); R(-4 + sx, -18, 2, 7, M.clair); R(3 + sx, -18, 2, 7, M.fonce);
+    R(-1 + sx, -18, 3, 1, S2); R(-4 + sx, -12, 9, 1, M.fonce);
+    // bras par-dessus le maillot (balancement opposé aux jambes) : manche, avant-bras, main (gants pour le gardien)
+    const bg = court ? (im === 0 ? -1 : im === 2 ? 1 : 0) : 0;
+    for (const [x, d] of [[-7 + sx, bg], [5 + sx, -bg]]) {
+      R(x, -19 + d, 3, 9, O);
+      R(x + 1, -18 + d, 1, 3, gb ? M.base : S2); R(x + 1, -15 + d, 1, 2, peau); R(x + 1, -13 + d, 1, 2, gb ? '#e8e8e8' : peau);
+    }
+    // tête : contour, visage, cheveux, yeux
+    const hx = sx;
+    R(-3 + hx, -25, 7, 7, O); R(-2 + hx, -24, 5, 5, peau); R(-2 + hx, -20, 5, 1, rgb(mel(teinte(peau), NOIR, 0.25)));
+    R(-2 + hx, -25, 5, 2, chev); R((sx > 0 ? -3 : sx < 0 ? 3 : -3) + hx, -24, 1, 2, chev);
+    if (sx >= 0) R(1 + hx, -22, 1, 1, O); if (sx <= 0) R(-1 + hx, -22, 1, 1, O);
   }
   function balle() {
-    const b = T.ballon, h = b.h * 6, X = Math.round(PX(b.x, b.y)), Y = Math.round(PY(b.x, b.y));
-    ac.fillStyle = 'rgba(0,0,0,.4)'; ac.fillRect(X - 1, Y, 2, 1);
-    ac.fillStyle = '#ffffff'; ac.fillRect(X - 1, Math.round(PY(b.x, b.y, h)) - 2, 2, 2);
+    const b = T.ballon, hh = b.h * 6, X = Math.round(PX(b.x, b.y)), Y = Math.round(PY(b.x, b.y)), Yb = Math.round(PY(b.x, b.y, hh)) - 3;
+    const ombre = Math.max(1, 3 - Math.round(hh / 3));
+    ac.fillStyle = 'rgba(0,0,0,.35)'; ac.fillRect(X - ombre, Y, ombre * 2 + 1, 1);
+    ac.fillStyle = '#14201a'; ac.fillRect(X - 2, Yb - 1, 5, 4); ac.fillRect(X - 1, Yb - 2, 3, 6);
+    ac.fillStyle = '#ffffff'; ac.fillRect(X - 1, Yb - 1, 3, 4); ac.fillRect(X - 2, Yb, 5, 2);
+    // les taches tournent avec la distance parcourue
+    const t = Math.floor((T.roule || 0) / 0.7) % 3;
+    ac.fillStyle = '#2a2a2a'; ac.fillRect(X - 1 + t, Yb + (t === 1 ? 0 : 1), 1, 1); ac.fillRect(X + 1 - t, Yb + 2 - (t === 2 ? 1 : 0), 1, 1);
   }
   // les joueurs, le ballon et les buts sont dessinés du fond (tribune d'en face) vers l'avant
   function scene(now) {
@@ -150,7 +252,7 @@ export function creerTerrain(cv, M, k) {
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(p.num, X, Y); ctx.fillStyle = '#ffe680'; ctx.fillText(p.num, X, Y);
   }
   function dessiner(now) {
-    pelouse(); scene(now);
+    ac.clearRect(0, 0, AW, AH); ac.drawImage(fond, 0, 0); scene(now);
     const d = window.devicePixelRatio || 1;
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.drawImage(art, 0, 0, AW * PIX, AH * PIX);
@@ -177,8 +279,11 @@ export function creerTerrain(cv, M, k) {
       const tx = c.x + (T.ballon.x - c.x) * att, ty = c.y + (T.ballon.y - c.y) * att * 0.6;
       const v = p.cible?.v || 1, f = 1 - Math.exp(-dt * 4.5 * v);
       const ax = p.x, ay = p.y; p.x += (tx - p.x) * f; p.y += (ty - p.y) * f;
-      if (dt > 0) { p.vx = (p.x - ax) / dt; p.vy = (p.y - ay) / dt; }
+      if (dt > 0) { p.vx = (p.x - ax) / dt; p.vy = (p.y - ay) / dt; p.foulee = (p.foulee || 0) + Math.hypot(p.x - ax, p.y - ay); }
     }
+    const bx = T.ballon.x, byy = T.ballon.y;
+    if (T.bAvant) T.roule = (T.roule || 0) + Math.hypot(bx - T.bAvant[0], byy - T.bAvant[1]);
+    T.bAvant = [bx, byy];
     if (W) dessiner(now);
     boucle = requestAnimationFrame(image);
   }
