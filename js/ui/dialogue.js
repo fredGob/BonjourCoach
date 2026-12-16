@@ -34,8 +34,9 @@ export async function enAttente(who, promesse) {
 $('dlg').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); advance(); });
 
 let closed1 = null, closed2 = null;
-export function openPanel(html, { top = false, close = true, keep = false } = {}) {
+export function openPanel(html, { top = false, close = true, keep = false, cls = '' } = {}) {
   const ov = $(top ? 'ov2' : 'ov'), p = $(top ? 'panel2' : 'panel'), y = p.scrollTop, was = ov.classList.contains('on');
+  p.className = 'panel' + (cls ? ' ' + cls : '');   // cls : mise en page propre à un écran (ex. tq, tactique sans défilement)
   p.innerHTML = (close ? '<button class="xbtn" data-x aria-label="Fermer">✕</button>' : '') + html;
   ov.classList.add('on'); p.scrollTop = keep && was ? y : 0;
   const x = p.querySelector('[data-x]'); if (x) tap(x, () => { sfx.menu(); closePanel(top); });

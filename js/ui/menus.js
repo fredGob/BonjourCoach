@@ -68,29 +68,57 @@ export function estimation(G) {
   const fl = forceEquipe({ onze: lui.onze.map(o => ({ j: pm.club.joueurs.find(x => x.id === o.id), poste: o.poste })), style: lui.style, curseurs: lui.curseurs, formation: lui.formation, maitrise: pm.club.maitrise, jeuEquipe: pm.club.je, adverse: connu ? moi.style : null });
   return { fm, fl, connu, pm };
 }
-// Écran tactique, sur une seule page : en haut le style, la formation et l'orientation, puis le onze sur le terrain,
-// puis les attaques que donne ce style ; le banc et les non convoqués en bas.
-// Toucher un joueur ouvre sa fiche. Appui long : on le prend pour l'échanger (puis on touche l'autre joueur).
-const APPUI_LONG = 450;
-function appuiLong(el, court, long) {
-  let tm = null, depart = null, fait = false;
-  const pos = e => ({ x: e.clientX, y: e.clientY });
-  el.addEventListener('contextmenu', e => e.preventDefault());
-  el.addEventListener('pointerdown', e => { depart = pos(e); fait = false; clearTimeout(tm); tm = setTimeout(() => { fait = true; tm = null; long(); }, APPUI_LONG); });
-  el.addEventListener('pointermove', e => { if (depart && tm && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10) { clearTimeout(tm); tm = null; depart = null; } });
-  el.addEventListener('pointercancel', () => { clearTimeout(tm); tm = null; depart = null; });
-  el.addEventListener('pointerup', e => {
-    if (tm) { clearTimeout(tm); tm = null; if (depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) <= 10) court(); }
-    depart = null;
-  });
-  el.addEventListener('click', e => { if (e.detail === 0 && !fait) court(); });   // clavier
+// Écran tactique en 3 onglets qu'on fait glisser, sans défilement (maquette v2 validée par Fred, 16/12) :
+// 1 Dispositif (formation + onze + remplaçants + non convoqués), 2 Style de jeu (cycle des styles), 3 État d'esprit
+// (orientation, bilan de l'équipe et ses 4 actions). Échange en 2 touches : un joueur, puis celui qui prend sa place.
+const ONGLETS = ['Dispositif', 'Style de jeu', 'État d\'esprit'];
+const POSTES_LIGNES = ['ATT', 'MIL', 'DEF', 'GB'];
+// petits dessins en pixels (une chaîne par ligne, X = pixel plein)
+function pixels(motif, w, h, cls = '') {
+  let s = `<svg class="${cls}" viewBox="0 0 ${motif[0].length} ${motif.length}" width="${w}" height="${h}" shape-rendering="crispEdges" aria-hidden="true">`;
+  motif.forEach((l, y) => { for (let x = 0; x < l.length; x++) if (l[x] === 'X') s += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
+  return s + '</svg>';
 }
+const MAILLOT = ['..XXX..XXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', 'XX.XXXXXX.XX', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...'];
+const ICONES_ESPRIT = {
+  offensif: ['....XX....', '...XXXX...', '..XXXXXX..', '.XXXXXXXX.', 'XXXXXXXXXX', '...XXXX...', '...XXXX...', '...XXXX...'],
+  equilibre: ['..........', 'XX......XX', 'XXXX..XXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXX..XXXX', 'XX......XX', '..........'],
+  defensif: ['XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', '.XXXXXXXX.', '..XXXXXX..', '...XXXX...', '....XX....'],
+};
+// mini terrain d'une formation (points des joueurs)
+function miniTerrain(f) {
+  const n = FORMATIONS[f], W = 24, H = 32;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="34" height="44" shape-rendering="crispEdges" aria-hidden="true"><rect width="${W}" height="${H}" class="mtf"/><rect x="1" y="${H / 2}" width="${W - 2}" height="1" fill="#ffffff50"/>`;
+  [[n.ATT, 4], [n.MIL, 12], [n.DEF, 20], [n.GB, 27]].forEach(([c, y]) => { for (let k = 0; k < c; k++) s += `<rect x="${Math.round((k + 1) * W / (c + 1)) - 1}" y="${y}" width="2" height="2" fill="#f4ecd8"/>`; });
+  return s + '</svg>';
+}
+// cycle des styles en pentagone : chaque style bat les deux suivants
+function cycleSvg(moi, adv) {
+  const cx = 180, cy = 120, R = 94, w = 78, P = CYCLE.map((s, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [cx + R * Math.cos(a), cy + R * Math.sin(a)]; });
+  const court = { possession: 'Possession', bloc: 'Bloc bas', direct: 'Direct', contre: 'Contre', pressing: 'Pressing' };
+  let s = '<svg class="tqcyc" viewBox="0 0 360 236" preserveAspectRatio="xMidYMid meet" aria-hidden="true">';
+  for (let i = 0; i < 5; i++) {
+    const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % 5], L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    const t = Math.min(w / 2 / Math.max(Math.abs(ux), 1e-3), 13 / Math.max(Math.abs(uy), 1e-3)) + 5;
+    const a = [x1 + ux * t, y1 + uy * t], b = [x2 - ux * t, y2 - uy * t], px = -uy, py = ux;
+    s += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0] - ux * 6}" y2="${b[1] - uy * 6}" stroke="#a9b0a6" stroke-width="3"/>`;
+    s += `<polygon fill="#a9b0a6" points="${b[0] + ux * 2},${b[1] + uy * 2} ${b[0] - ux * 9 + px * 6},${b[1] - uy * 9 + py * 6} ${b[0] - ux * 9 - px * 6},${b[1] - uy * 9 - py * 6}"/>`;
+  }
+  CYCLE.forEach((st, i) => {
+    const [x, y] = P[i], on = st === moi;
+    s += `<rect x="${x - w / 2}" y="${y - 13}" width="${w}" height="26" fill="${on ? '#d8b040' : STYLES[st].couleur}"/>`;
+    s += `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14" fill="${on ? '#17171c' : '#fff'}">${court[st]}</text>`;
+    if (st === adv) s += `<text x="${x}" y="${y - 18}" text-anchor="middle" font-size="11" fill="#e39a8c">EUX</text>`;
+    if (on) s += `<text x="${x}" y="${y + 28}" text-anchor="middle" font-size="11" fill="#d8b040">TOI</text>`;
+  });
+  return s + `<text x="${cx}" y="${cy + 2}" text-anchor="middle" font-size="11" fill="#a9b0a6">chaque style</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="#a9b0a6">bat les 2 suivants</text></svg>`;
+}
+
 export async function ecranTactique({ titre = 'Tactique', bouton = null, adversaire = null } = {}) {
   const G = C.G, club = monClub(G), t = G.moi;
-  let sel = null;
+  let sel = null, onglet = 0;
   const pm = adversaire || prochainMatch(G), connu = adversaire ? true : styleConnu(G), adv = connu ? pm.club.style : null;   // adversaire : match amical
   const par = Object.fromEntries(club.joueurs.map(j => [j.id, j]));
-  const nomCourt = j => `${j.prenom[0]}. ${j.nom}`;
   const grp = x => t.onze.some(o => o.id === x) ? 'tit' : t.banc.includes(x) ? 'banc' : 'nc';
   const echanger = (a, b) => {
     const ga = grp(a), gb = grp(b);
@@ -102,72 +130,98 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null, adversa
   };
   const pion = o => {
     const j = par[o.id], hors = o.poste !== j.poste, nv = Math.round(niveauAuPoste(j, o.poste));
-    return `<button class="pion${sel === j.id ? ' sel' : ''}${hors ? ' hors' : ''}" data-id="${j.id}"><span class="pnum">${j.num}</span><span class="pnom">${esc(nomCourt(j))}</span><span class="pniv">${nv}${hors ? ` <small>(${j.poste})</small>` : ''} <span class="pfo" style="background:${formeCouleur(j.forme)}"></span>${moralIcone(j.moral)}</span></button>`;
+    return `<button class="tqpn${sel === j.id ? ' sel' : ''}${hors ? ' hors' : ''}" data-id="${j.id}"><span class="tqmj">${pixels(MAILLOT, 34, 31)}<i>${j.num}</i></span>`
+      + `<b>${esc(j.nom)}</b><small><span class="tqfo" style="background:${formeCouleur(j.forme)}"></span>${nv}${hors ? ` <em>${j.poste}</em>` : ''} ${moralIcone(j.moral)}</small></button>`;
   };
-  let defile = 0;
+  const puce = j => `<button class="tqch${sel === j.id ? ' sel' : ''}" data-id="${j.id}"><span class="po ${j.poste}">${j.poste}</span><b>${esc(j.nom)}</b><em>${j.niveau}</em></button>`;
   const draw = () => {
     t.banc = bancAuto(club.joueurs, t.onze, t.banc || []);
+    t.orientation = t.orientation || 'equilibre';
     const conv = new Set([...t.onze.map(o => o.id), ...t.banc]), tri = (a, b) => POSTE_ORDRE[a.poste] - POSTE_ORDRE[b.poste] || b.niveau - a.niveau;
     const banc = t.banc.map(id => par[id]).sort(tri), nc = club.joueurs.filter(j => !conv.has(j.id)).sort(tri);
-    const lignes = ['ATT', 'MIL', 'DEF', 'GB'].map(po => t.onze.filter(o => o.poste === po));
     const sd = side(G, G.me), coh = Object.fromEntries(CYCLE.map(s => [s, coherence(sd, s)])), meilleur = CYCLE.reduce((m, s) => coh[s] > coh[m] ? s : m, CYCLE[0]);
-    const html = `<h3>${titre}</h3>
-      <div class="tresume">${dot(pm.club)} <div class="tadv">${pm.dom ? 'Contre' : 'Chez'} <b>${esc(pm.club.nom)}</b> · ${adv ? chipStyle(adv) : '<span class="muted">style inconnu</span>'}</div><button class="btn small" id="tAide">?</button></div>
-      <div class="sect">Style</div>
-      <div class="tstyles">${CYCLE.map(s => {
-        const d = adv ? duel(s, adv) : 0;
-        return `<button class="tst${t.style === s ? ' on' : ''}" data-s="${s}" style="--c:${STYLES[s].couleur}"><b>${STYLES[s].court}</b><small>${d > 0 ? '<span class="ok">fort</span>' : d < 0 ? '<span class="ko">faible</span>' : '&nbsp;'}${s === meilleur ? ' ★' : ''}</small></button>`;
-      }).join('')}</div>
-      <div class="trow"><div class="seg">${Object.keys(FORMATIONS).map(f => `<button data-f="${f}" class="${t.formation === f ? 'on' : ''}">${f}</button>`).join('')}</div></div>
-      <div class="trow"><div class="seg">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button data-or="${k}" class="${(t.orientation || 'equilibre') === k ? 'on' : ''}">${o.nom}</button>`).join('')}</div></div>
-      <div class="terrain">${lignes.map(l => `<div class="tligne">${l.map(pion).join('')}</div>`).join('')}</div>
-      <p class="muted tastuce">Touche un joueur pour sa fiche · appui long pour l'échanger · <button class="lien" id="tAuto">onze automatique</button></p>
-      <div class="sect">Remplaçants (${NB_REMPLACANTS})</div>
-      ${banc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id })).join('')}
-      <div class="sect">Non convoqués (${nc.length}) <small class="muted">· leur moral baissera</small></div>
-      ${nc.map(j => ligneJoueur(j, { banc: true, sel: sel === j.id, extra: j.nonConvoque === G.semaine - 1 ? ' · <span class="bad">déjà écarté la semaine dernière</span>' : '' })).join('')}
-      <div class="sect">Attaques · ${STYLES[t.style].nom}</div>
-      ${carteEquipe(G)}
-      ${sel ? `<div class="tsel"><span>Échanger <b>${esc(nomCourt(par[sel]))}</b> : touche l'autre joueur.</span><button class="btn small" id="tAnn">Annuler</button></div>` : ''}
-      ${bouton ? `<div class="row"><button class="btn primary" id="tGo">${bouton}</button></div>` : ''}`;
-    const p = openPanel(html, { keep: true, close: !bouton });
-    p.scrollTop = defile;
-    const redraw = () => { defile = p.scrollTop; draw(); };
+    const st = statsEquipe(sd), dejaEcarte = nc.some(j => j.nonConvoque === G.semaine - 1);
+    // --- onglet 1 : dispositif
+    const p1 = `<div class="tqlab">Formation</div>
+      <div class="tqforms">${Object.keys(FORMATIONS).map(f => `<button class="tqfo-b${t.formation === f ? ' on' : ''}" data-f="${f}">${miniTerrain(f)}<b>${f}</b></button>`).join('')}</div>
+      ${sel ? `<div class="tqcons"><span><b>${esc(par[sel].nom)}</b> choisi : touche qui prend sa place</span><button id="tFiche">Fiche</button><button id="tAnn">Annuler</button></div>`
+        : '<div class="tqcons calme"><span>Touche un joueur, puis celui qui prend sa place</span><button id="tAuto">Onze auto</button></div>'}
+      <div class="tqpitch">${POSTES_LIGNES.map(po => `<div class="tqtl">${t.onze.filter(o => o.poste === po).map(pion).join('')}</div>`).join('')}</div>
+      <div class="tqlab">Remplaçants <small>${NB_REMPLACANTS}</small></div>
+      <div class="tqchips c3">${banc.map(puce).join('')}</div>
+      <div class="tqlab">Non convoqués <small>${dejaEcarte ? '<span class="bad">un joueur déjà écarté la semaine dernière</span>' : 'leur moral baissera'}</small></div>
+      <div class="tqchips c2 dim">${nc.map(puce).join('')}</div>`;
+    // --- onglet 2 : style de jeu
+    const p2 = `<div class="tqcycw">${cycleSvg(t.style, adv)}</div>
+      ${CYCLE.map(s => {
+        const d = adv ? duel(s, adv) : null, vs = d == null ? ['', '?'] : d > 0 ? ['ok', 'fort'] : d < 0 ? ['ko', 'faible'] : ['', 'égal'];
+        return `<button class="tqsc${t.style === s ? ' on' : ''}" data-s="${s}"><span class="tqpa" style="background:${STYLES[s].couleur}"></span><span class="tx"><b>${STYLES[s].nom}${s === meilleur ? ' <span class="tqstar">★</span>' : ''}</b><small>${STYLES[s].desc}</small></span>`
+          + `<span class="tqmt"><small>maîtrise</small><b>${Math.round(club.maitrise[s])}</b></span><span class="tqvs ${vs[0]}">${vs[1]}</span></button>`;
+      }).join('')}
+      <p class="tqnote">★ le style qui va le mieux à tes titulaires${adv ? '' : ' · ? : style adverse inconnu (visionne son match au bureau)'}</p>`;
+    // --- onglet 3 : état d'esprit, bilan, actions
+    const pc = x => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.round(Math.abs(x) * 100)} %`;
+    const barre = (nom, k) => `<div class="tqbs"><span>${nom}</span><div class="tqbb"><i style="width:${Math.min(100, st[k])}%"></i></div><b>${st[k]}</b></div>`;
+    const dv = adv ? duel(t.style, adv) : null;
+    const p3 = `<div class="tqlab">Comment on aborde le match ?</div>
+      <div class="tqesp">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button class="${t.orientation === k ? 'on' : ''}" data-or="${k}">${pixels(ICONES_ESPRIT[k], 40, 32)}<b>${o.nom}</b><small>${o.att || o.def ? `Attaque ${pc(o.att)}<br>Défense ${pc(o.def)}` : 'aucun<br>effet'}</small></button>`).join('')}</div>
+      <div class="tqlab">Ton équipe</div>
+      <div class="tqbilan"><div class="tqrec"><span>${t.formation}</span><span><i class="tqpa s" style="background:${STYLES[t.style].couleur}"></i>${STYLES[t.style].nom}${dv == null ? '' : ` <em class="tqvs ${dv > 0 ? 'ok' : dv < 0 ? 'ko' : ''}">${dv > 0 ? 'fort' : dv < 0 ? 'faible' : 'égal'}</em>`}</span><span>Moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
+        ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}</div>
+      <div class="tqlab">Tes 4 actions en match <small>maîtrise ${Math.round(club.maitrise[t.style])}</small></div>
+      <div class="tqag">${ATTAQUES[t.style].map(a => { const ta = a.fam === 'defense' ? null : talent(sd, a); return `<div><b>${a.fam === 'finition' ? '🎯 ' : ''}${a.nom}</b><small>${FAMILLES[a.fam]} · ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}</small><small class="d">${a.desc}</small></div>`; }).join('')}</div>`;
+    const dernier = onglet === 2;
+    const html = `<div class="tqhd"><div class="tqadv">${dot(pm.club)}<div><b>${esc(titre)} · ${pm.dom ? 'contre' : 'chez'} ${esc(pm.club.nom)}</b><small>${adv ? `Ils jouent : <em>${STYLES[adv].nom}</em>` : 'Leur style est inconnu'}</small></div>
+        <button class="tqx" id="tAide" aria-label="Aide">?</button>${bouton ? '' : '<button class="tqx" id="tFerme" aria-label="Fermer">✕</button>'}</div>
+      <div class="tqtabs">${ONGLETS.map((n, i) => `<button class="${onglet === i ? 'on' : ''}" data-o="${i}"><span>${i + 1}</span>${n}</button>`).join('')}</div></div>
+      <div class="tqvue"><div class="tqpiste" style="transform:translateX(${-100 * onglet}%)"><div class="tqpage">${p1}</div><div class="tqpage">${p2}</div><div class="tqpage">${p3}</div></div></div>
+      <div class="tqft"><div class="tqdots">${ONGLETS.map((_, i) => `<i class="${onglet === i ? 'on' : ''}"></i>`).join('')}</div>
+        ${dernier ? `<button class="tqgo" id="tGo">${bouton || 'Valider la tactique'}</button>` : `<button class="tqgo" id="tNext">Suivant : ${ONGLETS[onglet + 1].toLowerCase()} ›</button>`}</div>`;
+    const p = openPanel(html, { close: false, cls: 'tq' });
+    const redraw = () => draw();
+    const aller = i => { if (i < 0 || i > 2 || i === onglet) return; onglet = i; sel = null; sfx.menu(); redraw(); };
+    bind(p, '[data-o]', el => aller(+el.dataset.o));
     bind(p, '[data-s]', el => { t.style = el.dataset.s; sfx.menu(); redraw(); });
     bind(p, '[data-or]', el => { t.orientation = el.dataset.or; sfx.menu(); redraw(); });
     bind(p, '[data-f]', el => { t.formation = el.dataset.f; t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze, t.banc); sel = null; sfx.menu(); redraw(); });
-    tap(p.querySelector('#tAuto'), () => { t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze); sel = null; sfx.menu(); redraw(); });
+    const au = p.querySelector('#tAuto'); if (au) tap(au, () => { t.onze = onzeAuto(club.joueurs, t.formation); t.banc = bancAuto(club.joueurs, t.onze); sel = null; sfx.menu(); redraw(); });
+    bind(p, '.tqpn, .tqch', el => {
+      const id = el.dataset.id;
+      if (!sel || sel === id) { sel = sel === id ? null : id; sfx.menu(); redraw(); return; }
+      if (!echanger(sel, id)) { toast('Échange impossible entre ces deux joueurs.'); return; }
+      sel = null; sfx.menu(); redraw();
+    });
+    const fi = p.querySelector('#tFiche'); if (fi) tap(fi, () => ficheJoueur(sel));
+    const ann = p.querySelector('#tAnn'); if (ann) tap(ann, () => { sel = null; sfx.menu(); redraw(); });
+    const fe = p.querySelector('#tFerme'); if (fe) tap(fe, () => { sfx.menu(); closePanel(); });
     tap(p.querySelector('#tAide'), async () => {
-      openPanel(`<h3>Le style et les attaques</h3><p>Chaque style bat les deux suivants : POS → BLO → DIR → CON → PRE → POS. « fort » / « faible » : contre le style de l'adversaire (s'il est connu : visionne son dernier match au bureau).</p>
-        <p>★ : le style qui va le mieux à tes titulaires (leur talent dans ses attaques). La maîtrise, travaillée à l'entraînement, renforce ses attaques.</p>
-        <p>Offensif : Attaque +6 %, Défense −6 % ; défensif : l'inverse. La formation et le moral jouent aussi.</p>`, { top: true });
+      openPanel(`<h3>La tactique en 3 étapes</h3><p><b>1 Dispositif</b> : la formation, puis qui joue. Touche un joueur, puis celui qui prend sa place (titulaire, remplaçant ou non convoqué).</p>
+        <p><b>2 Style de jeu</b> : chaque style bat les deux suivants. « fort » / « faible » : contre le style de l'adversaire, s'il est connu (visionne son dernier match au bureau). ★ : le style qui va le mieux à tes titulaires. La maîtrise, travaillée à l'entraînement, renforce ses actions.</p>
+        <p><b>3 État d'esprit</b> : offensif, Attaque +6 % et Défense −6 % ; défensif, l'inverse. La formation et le moral jouent aussi.</p>`, { top: true });
       await whenClosed(true);
     });
-    const ann = p.querySelector('#tAnn'); if (ann) tap(ann, () => { sel = null; sfx.menu(); redraw(); });
-    p.querySelectorAll('.pion, .pl').forEach(el => appuiLong(el,
-      () => {
-        const id = el.dataset.id;
-        if (!sel) { ficheJoueur(id); return; }
-        if (sel === id) { sel = null; sfx.menu(); redraw(); return; }
-        if (!echanger(sel, id)) { toast('Échange impossible entre ces deux joueurs.'); return; }
-        sel = null; sfx.menu(); redraw();
-      },
-      () => { sel = el.dataset.id; if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) { /* rien */ } sfx.menu(); redraw(); }));
+    const nx = p.querySelector('#tNext'); if (nx) tap(nx, () => aller(onglet + 1));
     const go = p.querySelector('#tGo'); if (go) tap(go, () => { sfx.menu(); closePanel(); });
+    // glisser à gauche / à droite pour changer d'onglet
+    const vue = p.querySelector('.tqvue'), piste = p.querySelector('.tqpiste');
+    let d0 = null;
+    vue.addEventListener('pointerdown', e => { d0 = { x: e.clientX, y: e.clientY, h: null }; });
+    vue.addEventListener('pointermove', e => {
+      if (!d0) return;
+      const dx = e.clientX - d0.x, dy = e.clientY - d0.y;
+      if (d0.h == null && Math.hypot(dx, dy) > 10) d0.h = Math.abs(dx) > Math.abs(dy);
+      if (d0.h) { piste.style.transition = 'none'; piste.style.transform = `translateX(calc(${-100 * onglet}% + ${dx}px))`; }
+    });
+    const fin = e => {
+      if (!d0) return;
+      const dx = e.clientX - d0.x, h = d0.h; d0 = null;
+      piste.style.transition = ''; piste.style.transform = `translateX(${-100 * onglet}%)`;
+      if (h && Math.abs(dx) > 50) aller(onglet + (dx < 0 ? 1 : -1));
+    };
+    vue.addEventListener('pointerup', fin); vue.addEventListener('pointercancel', fin);
   };
   draw();
   await whenClosed();
-}
-// carte de l'équipe : style (son élément), stats tirées de la compo, et ses 4 attaques
-const pctB = x => x ? ` <small class="${x > 0 ? 'good' : 'bad'}">${x > 0 ? '+' : ''}${Math.round(100 * x)} %</small>` : '';
-export function carteEquipe(G) {
-  const sd = side(G, G.me), st = statsEquipe(sd), t = G.moi;
-  const barre = (nom, cle) => `<div class="cstat"><span>${nom}</span><div class="cb"><div style="width:${Math.min(100, st[cle])}%"></div></div><b>${st[cle]}</b>${pctB(st.bonus[cle])}</div>`;
-  return `<div class="carte">
-    <div class="ctete"><span>Maîtrise ${Math.round(monClub(G).maitrise[t.style])} · moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
-    ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}
-    <div class="catt">${ATTAQUES[t.style].map(a => { const ta = a.fam === 'defense' ? null : talent(sd, a); return `<div><b>${a.fam === 'finition' ? '🎯 ' : ''}${a.nom}</b><small>${FAMILLES[a.fam]} · ${Math.round(100 * a.prec)} %${ta != null ? ` · talent ${Math.round(ta)}` : ''}<br>${a.desc}</small></div>`; }).join('')}</div>
-  </div>`;
 }
 const fmt = x => `<span class="${x > 0.001 ? 'good' : x < -0.001 ? 'bad' : 'muted'}">${x >= 0 ? '+' : ''}${Math.round(x * 100)} %</span>`;
 

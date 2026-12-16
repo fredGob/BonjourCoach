@@ -27,6 +27,7 @@ await shot('03b-amical'); await choisir('Jouer l');
   for (let i = 0; i < 800; i++) {
     if (await page.locator('#ov2.on #panel2 [data-x]').count()) { c++; if (c <= 3) await shot('03c-conseil-' + c); await page.locator('#panel2 [data-x]').click(); await wait(300); if (notes) break; continue; }
     if (await page.locator('#ov2.on').count()) { await page.locator('#panel2 button').first().click(); await wait(300); continue; }
+    if (await page.locator('#ov.on #tNext').count()) { await page.locator('#panel #tNext').click(); await wait(300); continue; }
     if (await page.locator('#ov.on #tGo').count()) { await page.locator('#panel #tGo').click(); await wait(400); continue; }
     if (await page.locator('#ov.on #aGo').count()) { await page.locator('#aGo').click(); await wait(300); continue; }
     if (await page.locator('#ov.on #panel', { hasText: 'Statistiques du match' }).count()) { await shot('03e-amical-stats'); await page.locator('#panel [data-x]').click(); await wait(500); continue; }
@@ -52,7 +53,9 @@ await teleport(12, 15, 'up'); await A(); await choisir('Terminer la journée'); 
 await teleport(12, 13, 'up'); await A(); await choisir('Lancer la vidéo'); await shot('11-scouting'); await dialogues();
 // tableau tactique
 await teleport(10, 13, 'up'); await A(); await wait(300); await shot('12-tactique');
-await page.locator('#panel .xbtn').click(); await wait(300);
+await page.locator('#panel #tNext').click(); await wait(300); await shot('12b-tactique-style');
+await page.locator('#panel #tNext').click(); await wait(300); await shot('12c-tactique-esprit');
+await page.locator('#panel #tFerme').click(); await wait(300);
 // vestiaire : parler à un joueur
 await teleport(2, 13, 'left'); await A(); await shot('13-joueur'); await dialogues();
 // deuxième séance (match d'entraînement, intense) le lendemain : terminer la journée au bureau
@@ -61,6 +64,7 @@ await teleport(4, 10, 'up'); await A(); await choisir('Séance d'); await choisi
 // aller au match
 await teleport(12, 15, 'up'); await A(); await choisir('Aller directement au match'); await wait(500); await dialogues();
 await wait(400); await shot('16-compo');
+for (let k = 0; k < 2; k++) { await page.locator('#panel #tNext').click(); await wait(300); }
 await page.locator('#panel #tGo').click(); await wait(300); await dialogues(); await shot('17-vestiaire');
 await page.locator('#bCauserie').click(); await wait(300); await shot('17b-causerie'); await choisir('Motivante'); await dialogues();
 await wait(1500); await shot('18-match');
