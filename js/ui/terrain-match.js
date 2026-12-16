@@ -60,6 +60,8 @@ export function creerTerrain(cv, M, k) {
   let AW = 0, AH = 0;
   T.redim = () => {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    // terrain caché (vestiaire de la mi-temps) : on garde l'ancienne taille, sinon il resterait à 0 × 0 au retour
+    if (!r.width || !r.height) return;
     W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
     AW = Math.ceil(W / PIX); AH = Math.ceil(H / PIX); art.width = fond.width = AW; art.height = fond.height = AH;
     ech = Math.min((AW - 8) / (LONG + LARG * SH), (AH - HAUT_SPRITE - DECOR) / (LARG * KY));
