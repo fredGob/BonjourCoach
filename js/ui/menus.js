@@ -73,23 +73,18 @@ export function estimation(G) {
 // (orientation, bilan de l'équipe et ses 4 actions). Échange en 2 touches : un joueur, puis celui qui prend sa place.
 const ONGLETS = ['Dispositif', 'Style de jeu', 'État d\'esprit'];
 const POSTES_LIGNES = ['ATT', 'MIL', 'DEF', 'GB'];
-// petits dessins en pixels (une chaîne par ligne, X = pixel plein)
-function pixels(motif, w, h, cls = '') {
-  let s = `<svg class="${cls}" viewBox="0 0 ${motif[0].length} ${motif.length}" width="${w}" height="${h}" shape-rendering="crispEdges" aria-hidden="true">`;
-  motif.forEach((l, y) => { for (let x = 0; x < l.length; x++) if (l[x] === 'X') s += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
-  return s + '</svg>';
-}
-const MAILLOT = ['..XXX..XXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', 'XX.XXXXXX.XX', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...'];
+// icônes de l'état d'esprit (dessin lisse : le pixel-art est réservé au match)
 const ICONES_ESPRIT = {
-  offensif: ['....XX....', '...XXXX...', '..XXXXXX..', '.XXXXXXXX.', 'XXXXXXXXXX', '...XXXX...', '...XXXX...', '...XXXX...'],
-  equilibre: ['..........', 'XX......XX', 'XXXX..XXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXX..XXXX', 'XX......XX', '..........'],
-  defensif: ['XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', '.XXXXXXXX.', '..XXXXXX..', '...XXXX...', '....XX....'],
+  offensif: '<path d="M20 4 L34 18 H25 V28 H15 V18 H6 Z"/>',
+  equilibre: '<rect x="4" y="10" width="32" height="4" rx="2"/><rect x="4" y="18" width="32" height="4" rx="2"/>',
+  defensif: '<path d="M20 3 L34 8 V16 C34 23 28 28 20 31 C12 28 6 23 6 16 V8 Z"/>',
 };
+const iconeEsprit = k => `<svg viewBox="0 0 40 32" width="40" height="32" aria-hidden="true">${ICONES_ESPRIT[k]}</svg>`;
 // mini terrain d'une formation (points des joueurs)
 function miniTerrain(f) {
   const n = FORMATIONS[f], W = 24, H = 32;
-  let s = `<svg viewBox="0 0 ${W} ${H}" width="34" height="44" shape-rendering="crispEdges" aria-hidden="true"><rect width="${W}" height="${H}" class="mtf"/><rect x="1" y="${H / 2}" width="${W - 2}" height="1" fill="#ffffff50"/>`;
-  [[n.ATT, 4], [n.MIL, 12], [n.DEF, 20], [n.GB, 27]].forEach(([c, y]) => { for (let k = 0; k < c; k++) s += `<rect x="${Math.round((k + 1) * W / (c + 1)) - 1}" y="${y}" width="2" height="2" fill="#f4ecd8"/>`; });
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="34" height="44" aria-hidden="true"><rect width="${W}" height="${H}" rx="3" class="mtf"/><line x1="2" y1="${H / 2}" x2="${W - 2}" y2="${H / 2}" stroke="#ffffff50" stroke-width="0.6"/>`;
+  [[n.ATT, 5], [n.MIL, 13], [n.DEF, 21], [n.GB, 28]].forEach(([c, y]) => { for (let k = 0; k < c; k++) s += `<circle cx="${(k + 1) * W / (c + 1)}" cy="${y}" r="1.4" fill="#f4ecd8"/>`; });
   return s + '</svg>';
 }
 // cycle des styles en pentagone : chaque style bat les deux suivants
@@ -106,7 +101,7 @@ function cycleSvg(moi, adv) {
   }
   CYCLE.forEach((st, i) => {
     const [x, y] = P[i], on = st === moi;
-    s += `<rect x="${x - w / 2}" y="${y - 13}" width="${w}" height="26" fill="${on ? '#d8b040' : STYLES[st].couleur}"/>`;
+    s += `<rect x="${x - w / 2}" y="${y - 13}" width="${w}" height="26" rx="6" fill="${on ? '#d8b040' : STYLES[st].couleur}"/>`;
     s += `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14" fill="${on ? '#17171c' : '#fff'}">${court[st]}</text>`;
     if (st === adv) s += `<text x="${x}" y="${y - 18}" text-anchor="middle" font-size="11" fill="#e39a8c">EUX</text>`;
     if (on) s += `<text x="${x}" y="${y + 28}" text-anchor="middle" font-size="11" fill="#d8b040">TOI</text>`;
@@ -130,7 +125,7 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null, adversa
   };
   const pion = o => {
     const j = par[o.id], hors = o.poste !== j.poste, nv = Math.round(niveauAuPoste(j, o.poste));
-    return `<button class="tqpn${sel === j.id ? ' sel' : ''}${hors ? ' hors' : ''}" data-id="${j.id}"><span class="tqmj">${pixels(MAILLOT, 34, 31)}<i>${j.num}</i></span>`
+    return `<button class="tqpn${sel === j.id ? ' sel' : ''}${hors ? ' hors' : ''}" data-id="${j.id}"><span class="tqnum">${j.num}</span>`
       + `<b>${esc(j.nom)}</b><small><span class="tqfo" style="background:${formeCouleur(j.forme)}"></span>${nv}${hors ? ` <em>${j.poste}</em>` : ''} ${moralIcone(j.moral)}</small></button>`;
   };
   const puce = j => `<button class="tqch${sel === j.id ? ' sel' : ''}" data-id="${j.id}"><span class="po ${j.poste}">${j.poste}</span><b>${esc(j.nom)}</b><em>${j.niveau}</em></button>`;
@@ -164,7 +159,7 @@ export async function ecranTactique({ titre = 'Tactique', bouton = null, adversa
     const barre = (nom, k) => `<div class="tqbs"><span>${nom}</span><div class="tqbb"><i style="width:${Math.min(100, st[k])}%"></i></div><b>${st[k]}</b></div>`;
     const dv = adv ? duel(t.style, adv) : null;
     const p3 = `<div class="tqlab">Comment on aborde le match ?</div>
-      <div class="tqesp">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button class="${t.orientation === k ? 'on' : ''}" data-or="${k}">${pixels(ICONES_ESPRIT[k], 40, 32)}<b>${o.nom}</b><small>${o.att || o.def ? `Attaque ${pc(o.att)}<br>Défense ${pc(o.def)}` : 'aucun<br>effet'}</small></button>`).join('')}</div>
+      <div class="tqesp">${Object.entries(ORIENTATIONS).map(([k, o]) => `<button class="${t.orientation === k ? 'on' : ''}" data-or="${k}">${iconeEsprit(k)}<b>${o.nom}</b><small>${o.att || o.def ? `Attaque ${pc(o.att)}<br>Défense ${pc(o.def)}` : 'aucun<br>effet'}</small></button>`).join('')}</div>
       <div class="tqlab">Ton équipe</div>
       <div class="tqbilan"><div class="tqrec"><span>${t.formation}</span><span><i class="tqpa s" style="background:${STYLES[t.style].couleur}"></i>${STYLES[t.style].nom}${dv == null ? '' : ` <em class="tqvs ${dv > 0 ? 'ok' : dv < 0 ? 'ko' : ''}">${dv > 0 ? 'fort' : dv < 0 ? 'faible' : 'égal'}</em>`}</span><span>Moral ${MORAL[Math.round(st.moral)].toLowerCase()}</span></div>
         ${barre('Attaque', 'att')}${barre('Défense', 'def')}${barre('Vitesse', 'vit')}</div>
