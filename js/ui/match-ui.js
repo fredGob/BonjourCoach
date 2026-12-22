@@ -145,7 +145,7 @@ async function combat(G, M, k, connu, tuto = false) {
       const adapte = iaMiTemps(M, 1 - k, C.rng);
       if (tuto) await conseil(['C\'est la mi-temps. Tu peux faire entrer des remplaçants (ils arrivent avec 100 de souffle), changer de style ou d\'orientation. Offensif : ta chance de départ monte, mais la leur aussi.']);
       await miTemps(G, M, k, adapte, tuto);
-      secondePeriode(M); vu[0] = M.xg[0]; vu[1] = M.xg[1]; T.placer(); T.coupEnvoi(); maj();
+      secondePeriode(M); vu[0] = M.xg[0]; vu[1] = M.xg[1]; T.redim(); T.placer(); T.coupEnvoi(); maj();
       if (adapte) await dire(`${esc(lui.club.court)} change de plan : ${STYLES[lui.style].nom} !`, 1100);
       foot.sifflet(); await dire('Deuxième période ! Les deux chances de marquer repartent de leur base.', 1000);
     }
