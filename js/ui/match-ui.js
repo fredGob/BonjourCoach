@@ -8,7 +8,7 @@ import { ecranTactique, chipStyle, moralIcone, estimation } from './menus.js';
 import { ecusson } from './art.js';
 import { creerTerrain } from './terrain-match.js';
 import { vestiaire } from './vestiaire.js';
-import { DESCRIPTION_CAS } from '../ia/parole.js';
+import { sujetsMiTemps, contexteMiTemps, secoursMiTemps } from '../ia/mitemps.js';
 import { STYLES, CYCLE, duel } from '../engine/tactique.js';
 import { TOURS, ATTAQUES, ORIENTATIONS, FAMILLES, joueur, minute, estMiTemps, secondePeriode, jouerTour, choixIA, attaquesDe, attaquesDispo, toursMatch,
   statEffective, remplacer, noter, phraseStyle, souffle, reussite, talent, efficacite, baseXg, chanceBut, XG_MAX } from '../engine/combat.js';
@@ -261,11 +261,14 @@ async function miTemps(G, M, k, adapte, amical = false) {
   if (amical) { await choice('Mi-temps · causerie', CAUSERIES, { intro }); return changements(M, k, 'Consignes pour la seconde période', true); }   // en amical, la causerie ne touche pas le moral
   // mi-temps au vestiaire (choix de Fred, 15/12) : une discussion possible, puis la causerie
   const etat = d > 0 ? `vous menez ${M.score[k]}-${M.score[1 - k]}` : d < 0 ? `vous êtes menés ${M.score[k]}-${M.score[1 - k]}` : `c'est ${M.score[k]}-${M.score[1 - k]}`;
-  DESCRIPTION_CAS.miTemps = `c'est la mi-temps du match (${etat}), au vestiaire : il réagit à la première période et dit ce qu'il ressent`;
-  DESCRIPTION_CAS.entrer = `c'est la mi-temps du match (${etat}) ; il est remplaçant et demande à entrer en seconde période`;
-  DESCRIPTION_CAS.fatigueMT = `c'est la mi-temps du match (${etat}) ; il est cuit physiquement et le dit franchement`;
+  // les sujets viennent du match (piste C de Fred, 23/12) : le jeu choisit, l'IA reformule, réponses de secours écrites à la main
+  const club = monClub(G);
+  const sujets = sujetsMiTemps(M, k, C.rng).map(su => {
+    const j = club.joueurs.find(x => x.id === su.jid);
+    return j ? { ...su, ctx: contexteMiTemps(G, M, k, j, su), secours: secoursMiTemps(M, k, su, C.rng) } : null;
+  }).filter(Boolean);
   $('match').classList.remove('on');
-  await vestiaire(G, { onze: moi.onze.map(o => o.id), banc: moi.banc, mi: true, max: 1, souffle: M.souffle,
+  await vestiaire(G, { onze: moi.onze.map(o => o.id), banc: moi.banc, mi: true, max: 1, souffle: M.souffle, sujets,
     intro: [`Mi-temps. ${etat[0].toUpperCase() + etat.slice(1)}. Les gars rentrent au vestiaire.`],
     momo: `${ph.txt} On se retrouve au tableau pour la causerie.`,
     causerie: async () => {
