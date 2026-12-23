@@ -8,7 +8,7 @@ import * as W from './world.js';
 import { lookJoueur } from './art.js';
 import { monClub, raisonDeParler } from '../engine/semaine.js';
 
-// main.js branche ici la discussion avec un joueur : parler(jid, cas)
+// main.js branche ici la discussion avec un joueur : parler(jid, cas, sujet) ; sujet = sujet de mi-temps (avec son contexte)
 export const hooksVest = { parler: null };
 
 // 7 titulaires en haut ; en bas les 4 autres titulaires et les remplaçants. Y = tableau tactique, D = porte.
@@ -28,7 +28,12 @@ const MOMO = { manteau: '#3a3a3a', bande: '#d8b040', peau: '#8a5a3a', cheveux: '
 const CHASUBLE = '#d4e83a';
 
 // qui a quelque chose à dire (une bulle « … ») : au plus 3 joueurs, toujours au moins un
-function bulles(G, gens, mi, souffle, rng) {
+function bulles(G, gens, mi, souffle, rng, sujets) {
+  // mi-temps : les sujets viennent du match (choisis par le jeu, voir ia/mitemps.js)
+  if (sujets?.length) {
+    for (const su of sujets) { const n = gens.find(g => g.jid === su.jid); if (n) { n.cas = su.cas; n.sujet = su; n.bulle = '…'; } }
+    if (gens.some(n => n.bulle)) return;
+  }
   const club = monClub(G), j = n => club.joueurs.find(x => x.id === n.jid);
   const avec = [];
   for (const n of gens) {
@@ -48,7 +53,7 @@ const court = t => (t.length > 10 ? t.slice(0, 9) + '.' : t);
 const nomCasier = (p, tous) => court(tous.filter(q => q.nom === p.nom).length > 1 ? `${p.prenom[0]}. ${p.nom}` : p.nom);
 
 // onze, banc : identifiants ; causerie : async () => false pour revenir dans le vestiaire ; max : discussions possibles
-export async function vestiaire(G, { onze, banc, mi = false, max = 2, souffle = null, causerie, intro = '', momo = '' }) {
+export async function vestiaire(G, { onze, banc, mi = false, max = 2, souffle = null, sujets = null, causerie, intro = '', momo = '' }) {
   const club = monClub(G), rng = C.rng;
   const ids = [...onze, ...banc].slice(0, 14), etiq = [], gens = [], tous = ids.map(id => club.joueurs.find(x => x.id === id)).filter(Boolean);
   ids.forEach((id, i) => {
@@ -60,7 +65,7 @@ export async function vestiaire(G, { onze, banc, mi = false, max = 2, souffle = 
     etiq.push({ x, y: haut ? 1 : 8, txt: nomCasier(p, tous) });
   });
   gens.push({ id: 'adjoint', x: 6, y: 5, dir: 'left', look: MOMO });
-  bulles(G, gens.filter(n => n.id === 'joueur'), mi, souffle, rng);
+  bulles(G, gens.filter(n => n.id === 'joueur'), mi, souffle, rng, sujets);
 
   // on quitte le complexe le temps du vestiaire
   const avant = { pnj: W.hooks.pnj, inter: W.hooks.interagir, x: W.P.x, y: W.P.y, dir: W.P.dir, busy: C.busy };
@@ -93,8 +98,8 @@ export async function vestiaire(G, { onze, banc, mi = false, max = 2, souffle = 
       if (n.id === 'adjoint') return say(momo || 'Les gars sont prêts, coach. Quand tu veux, on se retrouve au tableau pour la causerie.', 'Momo');
       const p = club.joueurs.find(x => x.id === n.jid), nom = `${p.prenom} ${p.nom}`;
       if (n.bulle && parle < max && hooksVest.parler) {
-        await hooksVest.parler(n.jid, n.cas);
-        parle++; n.bulle = null; n.cas = null;
+        await hooksVest.parler(n.jid, n.cas, n.sujet);
+        parle++; n.bulle = null; n.cas = null; n.sujet = null;
         if (parle >= max) for (const g of gens) g.bulle = null;
         info(); return;
       }

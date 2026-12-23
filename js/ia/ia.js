@@ -143,12 +143,19 @@ const propre = (t, max = 260) => {
 
 const CADRE = `Tu écris les dialogues de « Bonjour Coach », un jeu mobile où l'on incarne l'entraîneur d'un club de football amateur de district en France (seniors, niveau régional bas). Ton juste et vivant, français parlé d'aujourd'hui, un peu d'humour, jamais caricatural. N'écris jamais de texte à compléter ni de mot entre crochets : écris directement les vrais mots. TOUT EST COURT : un message ou une réponse = une seule phrase de 15 mots maximum (deux toutes petites phrases au plus), toujours terminée. Les joueurs sont des amateurs qui ont un travail à côté ; ils tutoient le coach et l'appellent « coach ». Phrases courtes. Appuie-toi uniquement sur les faits donnés (situation, état du joueur, souvenirs) : n'invente ni résultat, ni chiffre, ni événement passé. Ne cite jamais les chiffres bruts (niveau, pourcentages) : un joueur parle avec ses mots. Varie les sujets : sa vie à côté (métier, famille), le vestiaire, le prochain adversaire, ce que le coach lui a dit avant.`;
 
+// mi-temps (Fred, 23/12 : le remplaçant parlait de n'importe quoi) : on ne parle QUE du match en cours
+const CADRE_MI_TEMPS = CADRE.replace(/ Varie les sujets[^.]*\./, '') + ` C'EST LA MI-TEMPS d'un match en cours : le joueur ne parle QUE de ce match (la 1re période qui vient de se jouer, la 2e qui arrive), avec ses mots, à chaud, dans le vestiaire. Pas de boulot, pas de famille, pas d'entraînement, pas de « dimanche » ni de prochain adversaire : le match, c'est maintenant. Ne cite que les faits donnés (score, buteurs, occasions).`;
+const cadre = ctx => ctx.miTemps ? CADRE_MI_TEMPS : CADRE;
+
 // ------------------------------------------------------------------ échange avec un joueur
 // Deux appels (demande de Fred, 10/12) : 1) le message du joueur et 3 réponses possibles du coach ;
 // 2) après le choix du coach, la vraie réaction du joueur à ce qui a été dit. Rien n'est écrit d'avance.
 // ctx : { canal: 'sms'|'vestiaire', joueur:{...}, situation, fil:[lignes], cas, effets:[...], initiative:bool }
-const canalTxt = c => c === 'sms' ? 'messagerie sur téléphone (style SMS : phrases courtes, abréviations légères, un emoji de temps en temps, pas à chaque message)' : 'discussion de vive voix au vestiaire, avant l\'entraînement';
-const filTxt = fil => fil?.length ? `\nVos derniers échanges (du plus ancien au plus récent) :\n${fil.map(l => '- ' + l).join('\n')}\n` : '\nVous ne vous êtes encore jamais parlé en privé.\n';
+const canalTxt = c => c === 'sms' ? 'messagerie sur téléphone (style SMS : phrases courtes, abréviations légères, un emoji de temps en temps, pas à chaque message)'
+  : c === 'miTemps' ? 'de vive voix, au vestiaire, à la mi-temps du match (le joueur est essoufflé, il parle vite)'
+  : c === 'avantMatch' ? 'de vive voix, au vestiaire, le jour du match, juste avant le coup d\'envoi'
+  : 'discussion de vive voix au vestiaire, avant l\'entraînement';
+const filTxt = fil => fil === null ? '\n' : fil?.length ? `\nVos derniers échanges (du plus ancien au plus récent) :\n${fil.map(l => '- ' + l).join('\n')}\n` : '\nVous ne vous êtes encore jamais parlé en privé.\n';
 const contexteJoueur = ctx => `Situation : ${ctx.situation}
 Le joueur : ${JSON.stringify(ctx.joueur)}
 ${ctx.equipe ? `L'équipe : ${ctx.equipe}\nS'il parle d'un coéquipier, il le nomme par son prénom, pris dans cette liste (jamais d'autre nom).\n` : ''}${filTxt(ctx.fil)}Canal : ${canalTxt(ctx.canal)}.`;
@@ -167,7 +174,7 @@ const EFFET_REACTION = {
 };
 export async function echangeJoueur(ctx) {
   const effets = ctx.effets.filter(e => EFFETS[e]);
-  const prompt = `${CADRE}
+  const prompt = `${cadre(ctx)}
 
 ${contexteJoueur(ctx)}
 ${ctx.initiative ? 'C\'est le coach qui engage la conversation : "replique" doit être une chaîne vide, et les 3 réponses sont des messages d\'ouverture du coach, adaptés à ce qui se passe pour ce joueur en ce moment.' : `Le joueur ${ctx.fil?.length ? 'reprend la conversation' : 'écrit au coach'} ; son message correspond à ce cas : ${ctx.cas}. Il tient compte de vos échanges passés s'il y en a.`}
@@ -187,7 +194,7 @@ Réponds uniquement en JSON : {"replique": "message du joueur (1 phrase courte, 
 }
 // réaction du joueur à la réponse choisie par le coach ; renvoie 1 ou 2 messages, ou null (derniereErreur dit pourquoi)
 export async function reactionJoueur(ctx, coach, effet) {
-  const prompt = `${CADRE}
+  const prompt = `${cadre(ctx)}
 
 ${contexteJoueur(ctx)}
 ${ctx.replique ? `Le joueur vient de dire : « ${ctx.replique} »\n` : ''}Le coach lui répond : « ${coach} » (${EFFET_REACTION[effet] || EFFET_REACTION.neutre}).
